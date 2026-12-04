@@ -9,6 +9,10 @@ Gaps found after steps 1–3 (4 Dec 2026). Tick them off as they're fixed.
 - [ ] **watchOS ends the workout session itself** (rare): the next snapshot from the phone starts a
       second workout. Fix: remember that this workout ID was ended and don't restart it.
 
+## Decide
+- [ ] Program start date: `Program.standard` assumes Monday 30 Nov 2026, so Mon–Thu of this week
+      show as missed. Move it to Monday 7 Dec if the program should start fresh next week.
+
 ## Check on real devices (the simulator can't show these)
 - [ ] Digital Crown → Back: does one deliberate turn trigger once? Tune `CrownBackDetector(threshold:)`
       and the crown sensitivity in `WorkoutView`.
