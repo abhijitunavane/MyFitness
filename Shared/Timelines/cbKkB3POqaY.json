@@ -1,0 +1,37 @@
+{
+  "videoID": "cbKkB3POqaY",
+  "title": "Bodyweight HIIT",
+  "videoLength": 1699,
+  "firstExerciseStart": 39,
+  "usesDumbbells": false,
+  "blocks": [
+    {
+      "name": "Round 1",
+      "work": 40,
+      "rest": 10,
+      "exercises": [
+        "Standing Jacks", "4 Crunches + 4 Squat Pulses", "Squats", "Walk It Out", "Reach Up & Down",
+        "Plank Side Steps", "Push Up + Child's Pose", "Split Squat R", "Split Squat L", "Step Back Burpee",
+        "Plank Toe Tap", "Squat + Crunch", "Slow Climbers", "Squat + 3 sec hold", "Shoulder Taps",
+        "Superman", "Push Ups", "Low Plank Leg Raises"
+      ]
+    },
+    {
+      "name": "Round 2",
+      "work": 30,
+      "rest": 10,
+      "exercises": [
+        "Crunches", "Lean Back Body Twists", "Reach + Knee Hug", "Legs In Up Down", "Ab Hold",
+        "1 Leg Glute Bridge R", "1 Leg Glute Bridge Pulses R", "1 Leg Glute Bridge L",
+        "1 Leg Glute Bridge Pulses L", "Step Back Burpee + 2 Punches", "Leg Lift + Push Up R",
+        "Leg Lift + Push Up L", "Plank Front Back Walk", "Low Plank Dips", "Low Plank Hold"
+      ]
+    },
+    {
+      "name": "Cool-down",
+      "work": 30,
+      "rest": 10,
+      "exercises": ["Child's Pose", "Deep Lunge R", "Deep Lunge L", "Inhale Exhale"]
+    }
+  ]
+}

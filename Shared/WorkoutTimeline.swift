@@ -1,0 +1,110 @@
+import Foundation
+
+/// A video workout as stored in `Shared/Timelines/<videoID>.json`.
+/// Blocks are compact (one work/rest pattern per round); `segments` expands
+/// them into absolute video times, which is what the player and watch use.
+struct WorkoutTimeline: Codable, Identifiable, Hashable {
+    struct Block: Codable, Hashable {
+        let name: String
+        let work: Double
+        let rest: Double
+        let exercises: [String]
+    }
+
+    let videoID: String
+    let title: String
+    let videoLength: Double
+    let firstExerciseStart: Double
+    let usesDumbbells: Bool
+    let blocks: [Block]
+
+    var id: String { videoID }
+
+    /// Every exercise and rest period, in video time.
+    /// A rest follows every exercise except the very last one.
+    var segments: [Segment] {
+        var result: [Segment] = []
+        var t = firstExerciseStart
+        let total = exerciseCount
+        var index = 0
+        for block in blocks {
+            for name in block.exercises {
+                index += 1
+                result.append(Segment(kind: .work, name: name, block: block.name,
+                                      exerciseNumber: index, start: t, duration: block.work))
+                t += block.work
+                if index < total {
+                    result.append(Segment(kind: .rest, name: "Rest", block: block.name,
+                                          exerciseNumber: index, start: t, duration: block.rest))
+                    t += block.rest
+                }
+            }
+        }
+        return result
+    }
+
+    var exerciseCount: Int { blocks.reduce(0) { $0 + $1.exercises.count } }
+}
+
+struct Segment: Codable, Hashable {
+    enum Kind: String, Codable { case work, rest }
+    let kind: Kind
+    let name: String
+    let block: String
+    /// 1-based number of the exercise this belongs to (a rest shares the number of the exercise before it).
+    let exerciseNumber: Int
+    let start: Double
+    let duration: Double
+    var end: Double { start + duration }
+}
+
+/// What to show at a given video time.
+struct TimelinePosition: Hashable {
+    enum Phase: Hashable { case intro, segment, finished }
+    let phase: Phase
+    let segment: Segment?
+    let next: Segment?          // next exercise (never a rest)
+    let remaining: Double       // seconds left in this segment (or until the first exercise)
+    let progress: Double        // 0...1 through this segment
+    let exerciseCount: Int
+}
+
+extension WorkoutTimeline {
+    func position(at time: Double) -> TimelinePosition {
+        let segs = segments
+        let count = exerciseCount
+        guard let first = segs.first else {
+            return TimelinePosition(phase: .finished, segment: nil, next: nil, remaining: 0, progress: 1, exerciseCount: 0)
+        }
+        if time < first.start {
+            return TimelinePosition(phase: .intro, segment: nil, next: first,
+                                    remaining: first.start - time, progress: time / first.start, exerciseCount: count)
+        }
+        guard let i = segs.firstIndex(where: { time < $0.end }) else {
+            return TimelinePosition(phase: .finished, segment: segs.last, next: nil, remaining: 0, progress: 1, exerciseCount: count)
+        }
+        let seg = segs[i]
+        let next = segs[(i + 1)...].first(where: { $0.kind == .work })
+        return TimelinePosition(phase: .segment, segment: seg, next: next,
+                                remaining: seg.end - time,
+                                progress: (time - seg.start) / seg.duration,
+                                exerciseCount: count)
+    }
+
+    /// Loads a timeline bundled with the app.
+    static func bundled(_ videoID: String, bundle: Bundle = .main) -> WorkoutTimeline? {
+        guard let url = bundle.url(forResource: videoID, withExtension: "json"),
+              let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(WorkoutTimeline.self, from: data)
+    }
+
+    static let bundledIDs = ["cbKkB3POqaY", "WxAkMuXERBE"]
+}
+
+extension Double {
+    /// 34 -> "0:34", 2073 -> "34:33"
+    var clockString: String {
+        let s = Int(self.rounded(.up))
+        return String(format: "%d:%02d", s / 60, s % 60)
+    }
+}

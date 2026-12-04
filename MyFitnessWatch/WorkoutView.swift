@@ -1,0 +1,128 @@
+import SwiftUI
+
+/// Watch screen 1 (exercise) and 2 (rest) from the design.
+/// For now the clock is local: it plays the timeline from `startOffset` as if the video
+/// had started when the view appeared. Later the iPhone's video time will drive it.
+struct WorkoutView: View {
+    let timeline: WorkoutTimeline
+    var startOffset: Double = 20 + 11 * 60 + 16   // 0:34 left of exercise 12, "Dumbbell Row + 3 sec hold", like the design
+    @State private var startDate = Date()
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.25)) { context in
+            let time = startOffset + context.date.timeIntervalSince(startDate)
+            content(timeline.position(at: time))
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ pos: TimelinePosition) -> some View {
+        switch pos.phase {
+        case .intro:
+            RestLayout(title: "GET READY", color: Theme.rest, counter: "", pos: pos)
+        case .finished:
+            VStack(spacing: 6) {
+                Text("DONE").font(.headline).foregroundStyle(Theme.work)
+                Text(timeline.title).font(.title3.bold()).multilineTextAlignment(.center)
+            }
+        case .segment:
+            if let seg = pos.segment, seg.kind == .work {
+                ExerciseLayout(segment: seg, pos: pos)
+            } else {
+                RestLayout(title: "REST", color: Theme.rest,
+                           counter: "\(pos.segment?.exerciseNumber ?? 0) / \(pos.exerciseCount)", pos: pos)
+            }
+        }
+    }
+}
+
+private struct ExerciseLayout: View {
+    let segment: Segment
+    let pos: TimelinePosition
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text(segment.block == "Cool-down" ? "COOL-DOWN" : "EXERCISE").foregroundStyle(Theme.work)
+                Spacer()
+                Text("\(segment.exerciseNumber) / \(pos.exerciseCount)").foregroundStyle(Theme.muted)
+            }
+            .font(.system(size: 12, weight: .semibold))
+
+            Text(segment.name)
+                .font(.system(size: 16, weight: .bold))
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+
+            Text(pos.remaining.clockString)
+                .font(.system(size: 54, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(Theme.work)
+
+            ProgressBar(progress: pos.progress, color: Theme.work)
+
+            if let next = pos.next {
+                Text("Next: \(next.name)")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.muted)
+                    .lineLimit(1)
+                    .padding(.top, 4)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+private struct RestLayout: View {
+    let title: String
+    let color: Color
+    let counter: String
+    let pos: TimelinePosition
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text(title).foregroundStyle(color)
+                Spacer()
+                Text(counter).foregroundStyle(Theme.muted)
+            }
+            .font(.system(size: 12, weight: .semibold))
+
+            Text(pos.remaining.clockString)
+                .font(.system(size: 64, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(color)
+
+            ProgressBar(progress: pos.progress, color: color)
+
+            Text("UP NEXT")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Theme.muted)
+                .padding(.top, 6)
+            Text(pos.next?.name ?? "")
+                .font(.system(size: 16, weight: .bold))
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+struct ProgressBar: View {
+    let progress: Double
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.track)
+                Capsule().fill(color).frame(width: geo.size.width * min(max(progress, 0), 1))
+            }
+        }
+        .frame(height: 5)
+    }
+}
+
+#Preview {
+    WorkoutView(timeline: WorkoutTimeline.bundled("WxAkMuXERBE")!)
+}

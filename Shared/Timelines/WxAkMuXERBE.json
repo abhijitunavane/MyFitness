@@ -1,0 +1,33 @@
+{
+  "videoID": "WxAkMuXERBE",
+  "title": "Standing HIIT with dumbbells",
+  "videoLength": 2073,
+  "firstExerciseStart": 20,
+  "usesDumbbells": true,
+  "blocks": [
+    {
+      "name": "Workout",
+      "work": 50,
+      "rest": 10,
+      "exercises": [
+        "Squat + Pulse", "Standing Knee + Toe Tap", "Good Morning + Reverse Lunge", "Front Kicks",
+        "Dumbbells to Floor Sumo Squats", "Sumo Pulses", "Romanian Deadlift + Row", "One Arm Thruster R",
+        "One Arm Thruster L", "Romanian Deadlift + Reverse Lunge", "Dumbbell Overhead Swing",
+        "Dumbbell Row + 3 sec hold", "Alternating Shoulder Press", "Gorilla Row", "Overhead Hold March",
+        "Dumbbell Swings", "Tricep Extensions", "Reverse Lunge + Curl", "Curl + Press", "Squat + 2 x Press",
+        "Goblet Squat + Pulse", "Goblet Duck Walk", "Reach Up + Down", "Goblet Side Squats R",
+        "Goblet Side Squats L", "Split Squats R", "Split Squats L", "Arnold Press", "Shoulder Press Pulses",
+        "Thrusters"
+      ]
+    },
+    {
+      "name": "Cool-down",
+      "work": 30,
+      "rest": 10,
+      "exercises": [
+        "Quad Stretch R", "Quad Stretch L", "Wide Leg Side Swing", "Chest Opener + Forward Fold",
+        "Hamstring Calf Stretch R", "Hamstring Calf Stretch L"
+      ]
+    }
+  ]
+}
