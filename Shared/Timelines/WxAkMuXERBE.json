@@ -2,7 +2,7 @@
   "videoID": "WxAkMuXERBE",
   "title": "Standing HIIT with dumbbells",
   "videoLength": 2073,
-  "firstExerciseStart": 20,
+  "firstExerciseStart": 15,
   "usesDumbbells": true,
   "blocks": [
     {
@@ -22,6 +22,7 @@
     },
     {
       "name": "Cool-down",
+      "breakBefore": 10,
       "work": 30,
       "rest": 10,
       "exercises": [

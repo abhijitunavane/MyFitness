@@ -8,6 +8,8 @@ struct WorkoutTimeline: Codable, Identifiable, Hashable {
         let name: String
         let work: Double
         let rest: Double
+        /// Extra seconds the video rests before this block starts, on top of the usual rest.
+        var breakBefore: Double? = nil
         let exercises: [String]
     }
 
@@ -21,22 +23,25 @@ struct WorkoutTimeline: Codable, Identifiable, Hashable {
     var id: String { videoID }
 
     /// Every exercise and rest period, in video time.
-    /// A rest follows every exercise except the very last one.
+    /// A rest follows every exercise except the very last one; the rest before a block
+    /// also includes that block's `breakBefore`.
     var segments: [Segment] {
         var result: [Segment] = []
         var t = firstExerciseStart
         let total = exerciseCount
         var index = 0
-        for block in blocks {
-            for name in block.exercises {
+        for (b, block) in blocks.enumerated() {
+            for (e, name) in block.exercises.enumerated() {
                 index += 1
                 result.append(Segment(kind: .work, name: name, block: block.name,
                                       exerciseNumber: index, start: t, duration: block.work))
                 t += block.work
                 if index < total {
+                    let endsBlock = e == block.exercises.count - 1 && b + 1 < blocks.count
+                    let rest = block.rest + (endsBlock ? blocks[b + 1].breakBefore ?? 0 : 0)
                     result.append(Segment(kind: .rest, name: "Rest", block: block.name,
-                                          exerciseNumber: index, start: t, duration: block.rest))
-                    t += block.rest
+                                          exerciseNumber: index, start: t, duration: rest))
+                    t += rest
                 }
             }
         }

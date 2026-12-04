@@ -133,6 +133,6 @@ struct ProgressBar: View {
 #Preview {
     // 0:34 left of exercise 12, "Dumbbell Row + 3 sec hold", like the design.
     WorkoutView(timeline: WorkoutTimeline.bundled("WxAkMuXERBE")!,
-                snapshot: WorkoutSnapshot(videoID: "WxAkMuXERBE", time: 20 + 11 * 60 + 16, isPlaying: true, sentAt: .now),
+                snapshot: WorkoutSnapshot(videoID: "WxAkMuXERBE", time: 15 + 11 * 60 + 16, isPlaying: true, sentAt: .now),
                 onBack: {})
 }

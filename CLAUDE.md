@@ -17,14 +17,14 @@ A personal iPhone + Apple Watch workout app (SwiftUI, HealthKit, WatchConnectivi
 
 ## Built-in video timelines (both by growingannanas)
 ### `cbKkB3POqaY`: bodyweight HIIT
-Length 1699 s; the first exercise starts about 39 s in.
+Length 1699 s; the first exercise starts at 15 s (measured 4 Dec 2026 against the video's own on-screen counter).
 - **Round 1 (40 s on / 10 s off):** Standing Jacks, 4 Crunches + 4 Squat Pulses, Squats, Walk It Out, Reach Up & Down, Plank Side Steps, Push Up + Child's Pose, Split Squat R, Split Squat L, Step Back Burpee, Plank Toe Tap, Squat + Crunch, Slow Climbers, Squat + 3 sec hold, Shoulder Taps, Superman, Push Ups, Low Plank Leg Raises.
 - **Round 2 (30 s on / 10 s off):** Crunches, Lean Back Body Twists, Reach + Knee Hug, Legs In Up Down, Ab Hold, 1 Leg Glute Bridge R, 1 Leg Glute Bridge Pulses R, 1 Leg Glute Bridge L, 1 Leg Glute Bridge Pulses L, Step Back Burpee + 2 Punches, Leg Lift + Push Up R, Leg Lift + Push Up L, Plank Front Back Walk, Low Plank Dips, Low Plank Hold.
 - **Cool-down (30 s on / 10 s off):** Child's Pose, Deep Lunge R, Deep Lunge L, Inhale Exhale.
-- **Gap between rounds:** probably none. With no gaps, the last exercise ends at 1689 s, which leaves 10 s of outro in a 1699 s video. Check this against the video.
+- **Breaks between rounds:** 5 s longer than the usual rest before Round 2 (starts at 920 s) and before the Cool-down (starts at 1525 s). The last exercise ends at 1675 s.
 
 ### `WxAkMuXERBE`: 30-min standing HIIT with weights
-Length 34:33; the first exercise starts about 20 s in (to verify).
+Length 34:33; the first exercise starts at 15 s (measured 4 Dec 2026). The Cool-down starts at 1825 s, after a break 10 s longer than the usual rest; the last stretch ends at 2055 s.
 - **Workout (50 s on / 10 s off):** Squat + Pulse, Standing Knee + Toe Tap, Good Morning + Reverse Lunge, Front Kicks, Dumbbells to Floor Sumo Squats, Sumo Pulses, Romanian Deadlift + Row, One Arm Thruster R, One Arm Thruster L, Romanian Deadlift + Reverse Lunge, Dumbbell Overhead Swing, Dumbbell Row + 3 sec hold, Alternating Shoulder Press, Gorilla Row, Overhead Hold March, Dumbbell Swings, Tricep Extensions, Reverse Lunge + Curl, Curl + Press, Squat + 2 x Press, Goblet Squat + Pulse, Goblet Duck Walk, Reach Up + Down, Goblet Side Squats R, Goblet Side Squats L, Split Squats R, Split Squats L, Arnold Press, Shoulder Press Pulses, Thrusters.
 - **Cool-down (30 s on / 10 s off):** Quad Stretch R, Quad Stretch L, Wide Leg Side Swing, Chest Opener + Forward Fold, Hamstring Calf Stretch R, Hamstring Calf Stretch L.
 

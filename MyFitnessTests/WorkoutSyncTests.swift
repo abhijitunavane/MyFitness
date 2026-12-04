@@ -108,9 +108,9 @@ struct ApplyCommandTests {
     }
 
     @Test func skipSeeksToNextExercise() throws {
-        let (clock, player, timeline) = try setup(at: 696)
+        let (clock, player, timeline) = try setup(at: 691)
         clock.apply(.skip, timeline: timeline)
-        #expect(player.seeks.last == 740)
+        #expect(player.seeks.last == 735)
     }
 
     @Test func skipOnLastExerciseDoesNothing() throws {
@@ -120,13 +120,13 @@ struct ApplyCommandTests {
     }
 
     @Test func backRestartsTheExercise() throws {
-        let (clock, player, timeline) = try setup(at: 696)
+        let (clock, player, timeline) = try setup(at: 691)
         clock.apply(.back, timeline: timeline)
-        #expect(player.seeks.last == 680)
+        #expect(player.seeks.last == 675)
     }
 
     @Test func togglePlayPausesWhenPlaying() throws {
-        let (clock, player, timeline) = try setup(at: 696)
+        let (clock, player, timeline) = try setup(at: 691)
         clock.apply(.togglePlay, timeline: timeline)
         #expect(player.pauses == 1)
     }
