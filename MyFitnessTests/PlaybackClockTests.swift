@@ -209,3 +209,67 @@ struct VideoIDTests {
         for id in WorkoutTimeline.bundledIDs { #expect(WorkoutTimeline.isValidVideoID(id)) }
     }
 }
+
+@MainActor
+@Suite("Playback clock: smooth between the video's time reports")
+struct SmoothingTests {
+    /// A playing video that last reported 100 s at t0.
+    private func playing(at time: Double = 100) -> (PlaybackClock, FakePlayer) {
+        let (clock, player) = makeClock()
+        clock.videoReady()
+        clock.videoState(1)
+        clock.videoTime(time, now: t0)
+        return (clock, player)
+    }
+
+    @Test func keepsCountingBetweenReports() {
+        let (clock, _) = playing()
+        clock.tick(now: t0.addingTimeInterval(0.2))
+        #expect(abs(clock.time - 100.2) < 0.001)
+    }
+
+    @Test func holdsStillWhilePaused() {
+        let (clock, _) = playing()
+        clock.videoState(2)
+        clock.videoTime(100, now: t0)
+        clock.tick(now: t0.addingTimeInterval(0.2))
+        #expect(clock.time == 100)
+    }
+
+    @Test func holdsStillWhileBuffering() {
+        let (clock, _) = playing()
+        clock.videoState(3)
+        clock.tick(now: t0.addingTimeInterval(0.2))
+        #expect(clock.time == 100)
+    }
+
+    @Test func neverRunsFarAheadOfTheLastReport() {
+        // Reports stopped (say the web view stalled): don't invent more than a second.
+        let (clock, _) = playing()
+        clock.tick(now: t0.addingTimeInterval(5))
+        #expect(clock.time == 100 + PlaybackClock.maxExtrapolation)
+    }
+
+    @Test func aSlightlyLateReportDoesNotTickBackwards() {
+        let (clock, _) = playing()
+        clock.tick(now: t0.addingTimeInterval(0.25))           // 100.25
+        clock.videoTime(100.2, now: t0.addingTimeInterval(0.26))
+        #expect(abs(clock.time - 100.25) < 0.001)
+        clock.tick(now: t0.addingTimeInterval(0.5))            // 100.2 + 0.24
+        #expect(abs(clock.time - 100.44) < 0.001)
+    }
+
+    @Test func aRealJumpBackIsTakenAtOnce() {
+        // e.g. the user scrubbed back in YouTube's own controls
+        let (clock, _) = playing()
+        clock.videoTime(90, now: t0.addingTimeInterval(0.25))
+        #expect(clock.time == 90)
+    }
+
+    @Test func doesNotCountPastASeekThatHasNotLanded() {
+        let (clock, _) = playing()
+        clock.seek(to: 740)
+        clock.tick(now: t0.addingTimeInterval(0.25))
+        #expect(clock.time == 740)
+    }
+}

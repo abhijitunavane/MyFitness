@@ -7,8 +7,10 @@ struct PlayerView: View {
     @StateObject private var clock = PlaybackClock()
     /// How long YouTube gets to become ready before the workout runs as a timer.
     private let loadTimeout: Duration = .seconds(12)
-    /// Drives the clock in timer-only mode. Kept as a property so re-renders don't restart it.
-    private let ticker = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
+    /// Drives the clock: counts on between the video's 0.25 s time reports, and runs timer-only mode.
+    /// Every 0.1 s so the countdown turns over within a tenth of a second of the video's.
+    /// Kept as a property so re-renders don't restart it.
+    private let ticker = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
     @Environment(\.dismiss) private var dismiss
 
     init(timeline: WorkoutTimeline, dumbbellKg: Double? = nil) {
