@@ -36,7 +36,10 @@ private struct VideoRow: View {
 struct WorkoutDetailView: View {
     let timeline: WorkoutTimeline
     @ObservedObject private var skips = SkipStore.shared
+    @ObservedObject private var log = WorkoutLog.shared
     @State private var playing = false
+    @State private var finished: WorkoutRecord?
+    @State private var summary: WorkoutRecord?
 
     var body: some View {
         let skipped = skips.skipped(timeline.videoID)
@@ -76,7 +79,15 @@ struct WorkoutDetailView: View {
             }
         }
         .navigationTitle(timeline.title)
-        .fullScreenCover(isPresented: $playing) { PlayerView(timeline: timeline) }
+        .fullScreenCover(isPresented: $playing, onDismiss: {
+            summary = finished
+            finished = nil
+        }) {
+            PlayerView(timeline: timeline,
+                       dumbbellKg: timeline.usesDumbbells ? log.lastDumbbellKg(videoID: timeline.videoID) : nil,
+                       finished: $finished)
+        }
+        .sheet(item: $summary) { WorkoutSummaryView(id: $0.id, usesDumbbells: timeline.usesDumbbells) }
     }
 }
 

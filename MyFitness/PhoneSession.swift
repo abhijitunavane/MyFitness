@@ -86,7 +86,29 @@ extension PhoneSession: WCSessionDelegate {
         Task { @MainActor in self.lastSent = nil }
     }
 
+    /// The watch's numbers for a finished workout (and a weight picked on the watch), queued by
+    /// WatchConnectivity so they arrive even if the phone app wasn't running.
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
+        receiveRecord(userInfo)
+    }
+
+    /// Returns false if `info` isn't a workout record.
+    @discardableResult
+    nonisolated private func receiveRecord(_ info: [String: Any]) -> Bool {
+        guard let record = WorkoutRecord(userInfo: info) else { return false }
+        guard record.id != WorkoutSnapshot.unidentified else { return true }
+        log.info("Watch sent its record of \(record.title, privacy: .public)")
+        Task { @MainActor in
+            let log = WorkoutLog.shared
+            // The phone decides what's worth logging; a watch-only workout is kept on its own merits.
+            guard log.record(record.id) != nil || record.isWorthKeeping else { return }
+            log.upsert(record)
+        }
+        return true
+    }
+
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        if receiveRecord(message) { return }
         if let metrics = LiveMetrics(message: message) {
             Task { @MainActor in self.onMetrics?(metrics) }
             return

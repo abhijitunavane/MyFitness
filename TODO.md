@@ -18,6 +18,8 @@ Gaps found after steps 1–3 (4 Dec 2026). Tick them off as they're fixed.
 - [ ] Weekly reinstall job: launchd + `xcodebuild -allowProvisioningUpdates` + `xcrun devicectl device install app`.
 
 ## Verify
+- [ ] On real devices, the watch's queued record (`transferUserInfo`) reaches the phone when the phone
+      app was closed. In the simulator only the live-message copy arrived.
 - [ ] Read a saved workout back from Health and confirm each exercise is a named segment.
 
 ## Housekeeping

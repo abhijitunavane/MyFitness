@@ -43,6 +43,20 @@ final class WatchSession: NSObject, ObservableObject {
         }
     }
 
+    /// A finished workout's numbers for the phone's log. Queued, so it arrives even if the phone
+    /// app isn't running or reachable right now.
+    func send(_ record: WorkoutRecord) {
+        guard WCSession.default.activationState == .activated else { return }
+        WCSession.default.transferUserInfo(record.userInfo)
+        // Faster when the phone app is open (and the queued copy merges harmlessly).
+        if WCSession.default.isReachable {
+            WCSession.default.sendMessage(record.userInfo, replyHandler: nil) { error in
+                log.error("sendMessage (record) failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        log.info("Sent record of \(record.title, privacy: .public)")
+    }
+
     nonisolated fileprivate enum Update: Sendable { case snapshot(WorkoutSnapshot), ended }
 
     fileprivate func apply(_ update: Update) {

@@ -23,6 +23,7 @@ struct MyFitnessWatchApp: App {
                 .onAppear {
                     session.activate()
                     workout.onMetrics = { [session] in session.send($0) }
+                    workout.onRecord = { [session] in session.send($0) }
                 }
                 .onChange(of: session.snapshot) { _, snapshot in
                     workout.follow(snapshot, timeline: session.timeline)
@@ -44,6 +45,14 @@ struct RootView: View {
             }
             // Horizontal pages: vertical paging would take the Digital Crown, which means Back here.
             .tabViewStyle(.page)
+        } else if let summary = workout.summary {
+            SummaryView(record: summary) { kg in
+                if let kg, var updated = workout.summary {
+                    updated.dumbbellKg = kg
+                    session.send(updated)
+                }
+                workout.summary = nil
+            }
         } else {
             WaitingView()
         }

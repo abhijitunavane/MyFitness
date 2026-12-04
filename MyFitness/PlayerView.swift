@@ -4,12 +4,18 @@ import SwiftUI
 struct PlayerView: View {
     let timeline: WorkoutTimeline
     var dumbbellKg: Double? = nil
+    /// Set when the player closes, if the workout is worth logging (it has also been logged).
+    @Binding var finished: WorkoutRecord?
     @StateObject private var clock = PlaybackClock()
     @ObservedObject private var skips = SkipStore.shared
     /// Identifies this workout to the watch (and later to the workout log).
     @State private var workoutID = UUID()
     /// Heart rate and calories from the watch; nil until it sends some.
     @State private var metrics: LiveMetrics?
+    /// The exercises actually done, for the workout log.
+    @State private var recorder = SegmentRecorder()
+    @State private var openedAt = Date()
+    @State private var logged = false
     /// How long YouTube gets to become ready before the workout runs as a timer.
     private let loadTimeout: Duration = .seconds(12)
     /// Drives the clock: counts on between the video's 0.25 s time reports, and runs timer-only mode.
@@ -18,9 +24,10 @@ struct PlayerView: View {
     private let ticker = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
     @Environment(\.dismiss) private var dismiss
 
-    init(timeline: WorkoutTimeline, dumbbellKg: Double? = nil) {
+    init(timeline: WorkoutTimeline, dumbbellKg: Double? = nil, finished: Binding<WorkoutRecord?>) {
         self.timeline = timeline
         self.dumbbellKg = dumbbellKg
+        self._finished = finished
     }
 
     private var skipped: Set<Int> { skips.skipped(timeline.videoID) }
@@ -51,6 +58,7 @@ struct PlayerView: View {
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
             PhoneSession.shared.workoutEnded()
+            logWorkout()      // already done by close(); this catches any other way out
         }
         .task {
             // A cancelled sleep (screen closed) must not switch to timer mode.
@@ -60,6 +68,8 @@ struct PlayerView: View {
         .onReceive(ticker) { now in
             clock.tick(now: now)
             if let target = timeline.autoSkipTarget(at: clock.time, skipping: skipped) { clock.seek(to: target) }
+            recorder.update(segment: timeline.position(at: clock.time).segment,
+                            isPlaying: clock.isPlaying && clock.mode != .loading, at: now)
             // While loading, isPlaying is only the intent: the video isn't moving yet.
             PhoneSession.shared.offer(WorkoutSnapshot(videoID: timeline.videoID, time: clock.time,
                                                       isPlaying: clock.isPlaying && clock.mode != .loading,
@@ -68,10 +78,29 @@ struct PlayerView: View {
         }
     }
 
+    /// Logs what was done; the watch adds calories and heart rate under the same workout ID.
+    private func logWorkout() {
+        guard !logged else { return }
+        logged = true
+        let now = Date()
+        recorder.finish(at: now)
+        let record = WorkoutRecord.video(id: workoutID, timeline: timeline, start: openedAt, end: now,
+                                       segments: recorder.completed)
+        guard record.isWorthKeeping else { return }
+        WorkoutLog.shared.upsert(record)
+        finished = record
+    }
+
+    /// Logs before dismissing, so the Library's summary sheet has the record when the player is gone.
+    private func close() {
+        logWorkout()
+        dismiss()
+    }
+
     private func handle(_ command: WatchCommand) {
         switch command {
         case .alwaysSkip: alwaysSkipNow()
-        case .end: dismiss()
+        case .end: close()
         default: clock.apply(command, timeline: timeline, skipping: skipped)
         }
     }
@@ -85,13 +114,13 @@ struct PlayerView: View {
 
     private var topBar: some View {
         HStack {
-            Button { dismiss() } label: {
+            Button { close() } label: {
                 Image(systemName: "xmark").font(.system(size: 15, weight: .bold))
                     .frame(width: 40, height: 40).background(Theme.surface, in: Circle())
             }
             .accessibilityLabel("Close")
             Spacer()
-            Text(timeline.title + (dumbbellKg.map { " · \(Int($0)) kg" } ?? ""))
+            Text(timeline.title + (dumbbellKg.map { " · " + DumbbellWeight.text($0) } ?? ""))
                 .font(.system(size: 15, weight: .semibold)).lineLimit(1)
             Spacer()
             Text(clock.mode == .timerOnly ? "Timer" : "Video")

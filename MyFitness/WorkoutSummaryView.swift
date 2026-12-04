@@ -1,0 +1,70 @@
+import SwiftUI
+
+/// Shown after a video workout: what was done, and the dumbbell weight used.
+/// Calories and heart rate fill in when the watch's record arrives.
+struct WorkoutSummaryView: View {
+    let id: UUID
+    let usesDumbbells: Bool
+    @ObservedObject private var log = WorkoutLog.shared
+    @State private var kg: Double?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            if let record = log.record(id) {
+                content(record)
+            } else {
+                Text("This workout wasn't logged.").foregroundStyle(Theme.muted)
+            }
+        }
+        .preferredColorScheme(.dark)
+        .presentationDetents([.medium, .large])
+    }
+
+    private func content(_ record: WorkoutRecord) -> some View {
+        List {
+            Section {
+                row("Time", (record.duration).clockString)
+                if let done = record.exercisesDone, let total = record.exerciseCount {
+                    row("Exercises", "\(done) of \(total)")
+                }
+                row("Active kcal", record.activeEnergy.map { "\(Int($0.rounded()))" } ?? "--", color: Theme.energy)
+                row("Avg heart rate", record.averageHeartRate.map { "\(Int($0.rounded())) bpm" } ?? "--", color: Theme.heart)
+            } footer: {
+                if record.activeEnergy == nil { Text("Calories and heart rate come from the watch.") }
+            }
+            if usesDumbbells {
+                Section("Dumbbells") {
+                    let value = kg ?? suggestedKg(record)
+                    Stepper(value: Binding(get: { value }, set: { kg = DumbbellWeight.clamped($0) }),
+                            in: 0...DumbbellWeight.maximum, step: DumbbellWeight.step) {
+                        Text(DumbbellWeight.text(value)).font(.title3.bold()).monospacedDigit()
+                    }
+                }
+            }
+        }
+        .navigationTitle(record.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done") {
+                    if usesDumbbells { log.setDumbbellKg(kg ?? suggestedKg(record), for: id) }
+                    dismiss()
+                }
+            }
+        }
+    }
+
+    /// The weight already logged for this workout (from the watch), else the last one used for the video.
+    private func suggestedKg(_ record: WorkoutRecord) -> Double {
+        record.dumbbellKg ?? record.videoID.flatMap(log.lastDumbbellKg) ?? 2
+    }
+
+    private func row(_ label: String, _ value: String, color: Color = .white) -> some View {
+        HStack {
+            Text(label)
+            Spacer()
+            Text(value).monospacedDigit().foregroundStyle(color)
+        }
+    }
+}

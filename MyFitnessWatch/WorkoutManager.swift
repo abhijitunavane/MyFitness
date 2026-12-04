@@ -11,14 +11,20 @@ final class WorkoutManager: NSObject, ObservableObject {
     static let shared = WorkoutManager()
 
     @Published private(set) var metrics: LiveMetrics?
+    /// The workout just saved, for the summary screen; cleared when the user is done with it.
+    @Published var summary: WorkoutRecord?
     /// Called with numbers worth showing on the phone.
     var onMetrics: ((LiveMetrics) -> Void)?
+    /// Called with the saved workout's numbers, for the phone's workout log.
+    var onRecord: ((WorkoutRecord) -> Void)?
 
     private let store = HKHealthStore()
     private var session: HKWorkoutSession?
     private var builder: HKLiveWorkoutBuilder?
     private var recorder = SegmentRecorder()
     private var snapshot: WorkoutSnapshot?
+    /// The phone's ID for this workout, kept after the phone closes the player (snapshot nil).
+    private var workoutID = WorkoutSnapshot.unidentified
     private var timeline: WorkoutTimeline?
     private var ticker: Task<Void, Never>?
     private var isStarting = false
@@ -33,6 +39,7 @@ final class WorkoutManager: NSObject, ObservableObject {
     /// Called whenever the phone's workout changes (nil: the phone closed the player).
     func follow(_ snapshot: WorkoutSnapshot?, timeline: WorkoutTimeline?) {
         self.snapshot = snapshot
+        if let snapshot, snapshot.workoutID != WorkoutSnapshot.unidentified { workoutID = snapshot.workoutID }
         if timeline != nil { self.timeline = timeline }
         if snapshot != nil, !isRunning { Task { await start() } }
         if snapshot == nil, isRunning { end() }
@@ -86,6 +93,8 @@ final class WorkoutManager: NSObject, ObservableObject {
             self.builder = builder
             recorder = SegmentRecorder()
             metrics = nil
+            summary = nil
+            workoutID = snapshot?.workoutID ?? WorkoutSnapshot.unidentified
             let now = Date()
             startedAt = now
             session.startActivity(with: now)
@@ -121,6 +130,7 @@ final class WorkoutManager: NSObject, ObservableObject {
             try await builder.endCollection(at: date)
             let workout = try await builder.finishWorkout()
             log.info("Workout saved: \(workout?.duration ?? 0, privacy: .public) s")
+            report(builder: builder, workout: workout, end: date)
         } catch {
             log.error("Couldn't save workout: \(error.localizedDescription, privacy: .public)")
         }
@@ -129,6 +139,19 @@ final class WorkoutManager: NSObject, ObservableObject {
             self.builder = nil
             isEnding = false
         }
+    }
+
+    /// Builds the summary and sends the phone this workout's calories and heart rate.
+    private func report(builder: HKLiveWorkoutBuilder, workout: HKWorkout?, end: Date) {
+        guard let timeline, let startedAt else { return }
+        var record = WorkoutRecord.video(id: workoutID, timeline: timeline, start: startedAt, end: end,
+                                         segments: recorder.completed)
+        if let workout { record.duration = workout.duration }      // without the paused time
+        let bpm = HKUnit.count().unitDivided(by: .minute())
+        record.averageHeartRate = builder.statistics(for: HKQuantityType(.heartRate))?.averageQuantity()?.doubleValue(for: bpm)
+        record.activeEnergy = builder.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie())
+        summary = record
+        if workoutID != WorkoutSnapshot.unidentified { onRecord?(record) }
     }
 
     private func startTicker() {
