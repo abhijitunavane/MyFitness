@@ -65,5 +65,6 @@ Length 34:33; the first exercise starts about 20 s in (to verify).
 - **Starting a workout:** from both. Video workouts start on the iPhone, or from the watch, which then opens the player on the iPhone. Timer-only workouts and walks can run on the watch alone.
 - **Why not an existing app:** Intervals (App Store) imports YouTube routines, but it doesn't play the video, it drifted (its import of `WxAkMuXERBE` dropped the cool-down), and it showed no calories. Live watch calories and heart rate plus timing locked to the video are the core of this app.
 - **App name:** MyFitness.
+- **Brand:** abhicodes (abhicodes.com, for a future portfolio site). Bundle IDs use com.abhicodes.*.
 - **Design:** https://claude.ai/artifact/3p3ED7YcHm5kGZsUrrN942. Dark UI, lime #C6F432 for work, blue #5B9BFF for rest, Inter and Space Grotesk fonts.
 
