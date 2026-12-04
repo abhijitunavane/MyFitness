@@ -1,5 +1,8 @@
+import OSLog
 import SwiftUI
 import WebKit
+
+private let log = Logger(subsystem: "com.abhicodes.myfitness", category: "youtube")
 
 /// Sends the clock's play/pause/seek commands into the YouTube IFrame player.
 final class YouTubeWebPlayer: VideoPlayerCommands {
@@ -40,7 +43,7 @@ struct YouTubePlayerView: UIViewRepresentable {
             Task { @MainActor [clock] in clock.videoFailed() }
             return web
         }
-        web.loadHTMLString(Self.html(videoID: videoID), baseURL: URL(string: "https://www.youtube.com"))
+        web.loadHTMLString(Self.html(videoID: videoID), baseURL: Self.embedOrigin)
         return web
     }
 
@@ -60,15 +63,23 @@ struct YouTubePlayerView: UIViewRepresentable {
             Task { @MainActor in
                 guard let clock = self.clock else { return }
                 switch body["event"] as? String {
-                case "ready": clock.videoReady()
+                case "ready":
+                    log.info("YouTube player ready")
+                    clock.videoReady()
                 case "time": if let t = (body["time"] as? NSNumber)?.doubleValue { clock.videoTime(t) }
                 case "state": if let s = (body["state"] as? NSNumber)?.intValue { clock.videoState(s) }
-                case "error": clock.videoFailed()
+                case "error":
+                    log.error("YouTube player error \(String(describing: body["code"]), privacy: .public)")
+                    clock.videoFailed()
                 default: break
                 }
             }
         }
     }
+
+    /// The page's own origin, sent to YouTube as the embedder. YouTube rejects embeds that claim to be
+    /// youtube.com (error 152); apps identify themselves with their bundle ID as an https origin.
+    static let embedOrigin = URL(string: "https://\(Bundle.main.bundleIdentifier ?? "com.abhicodes.myfitness")")!
 
     /// `videoID` must already have passed `WorkoutTimeline.isValidVideoID`.
     static func html(videoID: String) -> String {
@@ -84,7 +95,7 @@ struct YouTubePlayerView: UIViewRepresentable {
         function onYouTubeIframeAPIReady(){
           player = new YT.Player('p', {
             videoId: '\(videoID)',
-            playerVars: { playsinline: 1, rel: 0, modestbranding: 1, origin: 'https://www.youtube.com' },
+            playerVars: { playsinline: 1, rel: 0, modestbranding: 1, origin: '\(embedOrigin.absoluteString)' },
             events: {
               onReady: function(){ post({event:'ready'});
                 setInterval(function(){ post({event:'time', time: player.getCurrentTime()}); }, 250); },

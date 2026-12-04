@@ -29,7 +29,7 @@ Length 34:33; the first exercise starts about 20 s in (to verify).
 - **Cool-down (30 s on / 10 s off):** Quad Stretch R, Quad Stretch L, Wide Leg Side Swing, Chest Opener + Forward Fold, Hamstring Calf Stretch R, Hamstring Calf Stretch L.
 
 ## Key design decisions
-- **Video sync:** the iPhone plays the video through the YouTube IFrame Player API inside a `WKWebView`. `getCurrentTime` drives the timeline, so ads don't throw it off. The watch gets updates over WatchConnectivity. If the video is unavailable, the workout runs as a timer only.
+- **Video sync:** the iPhone plays the video through the YouTube IFrame Player API inside a `WKWebView`. `getCurrentTime` drives the timeline, so ads don't throw it off. The watch gets updates over WatchConnectivity. If the video is unavailable, the workout runs as a timer only. The embed must identify itself with the app's bundle ID as its origin (`https://com.abhicodes.myfitness`). Claiming youtube.com as the origin makes YouTube refuse with error 152.
 - **Health data:** `HKWorkoutSession` with `HKLiveWorkoutBuilder` and the activity type `.highIntensityIntervalTraining`. Each exercise is saved as a workout event or segment. Calories come from HealthKit itself.
 - **Skipping:** the user can skip the current exercise or mark it "always skip". Turning the Digital Crown goes back. The video seeks to match.
 - **Dumbbell weight:** logged for each workout so progress shows over time.
