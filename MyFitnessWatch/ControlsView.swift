@@ -1,19 +1,23 @@
 import SwiftUI
 
 /// Watch screen 3 from the design: the buttons that move the video on the phone.
-/// "Always skip" and "End" come with later steps.
+/// Back is also on the Digital Crown; End closes the player on the phone, which saves the workout.
 struct ControlsView: View {
     let isPlaying: Bool
     let isReachable: Bool
     let send: (WatchCommand) -> Void
 
     var body: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
+        VStack(spacing: 6) {
+            HStack(spacing: 6) {
                 button(isPlaying ? "Pause" : "Play", icon: isPlaying ? "pause.fill" : "play.fill", command: .togglePlay)
                 button("Skip", icon: "forward.end.fill", command: .skip, filled: true)
             }
-            button("Back", icon: "backward.end.fill", command: .back)
+            HStack(spacing: 6) {
+                button("Back", icon: "backward.end.fill", command: .back)
+                button("Always skip", icon: "eye.slash", command: .alwaysSkip)
+            }
+            button("End", icon: "xmark", command: .end, tint: Theme.heart)
             if !isReachable {
                 Text("iPhone not reachable").font(.system(size: 12)).foregroundStyle(Theme.muted)
             }
@@ -21,14 +25,15 @@ struct ControlsView: View {
         .disabled(!isReachable)
     }
 
-    private func button(_ title: String, icon: String, command: WatchCommand, filled: Bool = false) -> some View {
+    private func button(_ title: String, icon: String, command: WatchCommand, filled: Bool = false,
+                        tint: Color = .white) -> some View {
         Button { send(command) } label: {
             VStack(spacing: 2) {
-                Image(systemName: icon).font(.system(size: 18, weight: .bold))
-                Text(title).font(.system(size: 13, weight: .semibold))
+                Image(systemName: icon).font(.system(size: 15, weight: .bold))
+                Text(title).font(.system(size: 12, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
             }
-            .frame(maxWidth: .infinity).frame(height: 56)
-            .foregroundStyle(filled ? Theme.background : .white)
+            .frame(maxWidth: .infinity).frame(height: 48)
+            .foregroundStyle(filled ? Theme.background : tint)
             .background(filled ? Theme.work : Theme.surface, in: RoundedRectangle(cornerRadius: 14))
         }
         .buttonStyle(.plain)

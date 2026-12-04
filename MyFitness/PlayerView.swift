@@ -5,6 +5,9 @@ struct PlayerView: View {
     let timeline: WorkoutTimeline
     var dumbbellKg: Double? = nil
     @StateObject private var clock = PlaybackClock()
+    @ObservedObject private var skips = SkipStore.shared
+    /// Identifies this workout to the watch (and later to the workout log).
+    @State private var workoutID = UUID()
     /// Heart rate and calories from the watch; nil until it sends some.
     @State private var metrics: LiveMetrics?
     /// How long YouTube gets to become ready before the workout runs as a timer.
@@ -20,12 +23,14 @@ struct PlayerView: View {
         self.dumbbellKg = dumbbellKg
     }
 
+    private var skipped: Set<Int> { skips.skipped(timeline.videoID) }
+
     var body: some View {
-        let pos = timeline.position(at: clock.time)
+        let pos = timeline.position(at: clock.time, skipping: skipped)
         VStack(spacing: 0) {
             topBar
             video
-            SegmentStrip(timeline: timeline, time: clock.time)
+            SegmentStrip(timeline: timeline, time: clock.time, skipped: skipped)
                 .padding(.horizontal, 16).padding(.top, 10)
             current(pos).padding(.horizontal, 20).padding(.top, 16)
             stats.padding(.horizontal, 20).padding(.top, 14)
@@ -39,7 +44,7 @@ struct PlayerView: View {
         .toolbar(.hidden, for: .navigationBar)
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
-            PhoneSession.shared.onCommand = { [clock, timeline] in clock.apply($0, timeline: timeline) }
+            PhoneSession.shared.onCommand = { command in handle(command) }
             PhoneSession.shared.onMetrics = { metrics = $0 }
             PhoneSession.shared.startWatchWorkout()
         }
@@ -54,11 +59,28 @@ struct PlayerView: View {
         }
         .onReceive(ticker) { now in
             clock.tick(now: now)
+            if let target = timeline.autoSkipTarget(at: clock.time, skipping: skipped) { clock.seek(to: target) }
             // While loading, isPlaying is only the intent: the video isn't moving yet.
             PhoneSession.shared.offer(WorkoutSnapshot(videoID: timeline.videoID, time: clock.time,
                                                       isPlaying: clock.isPlaying && clock.mode != .loading,
-                                                      sentAt: now))
+                                                      sentAt: now, workoutID: workoutID,
+                                                      skipped: skipped.sorted()))
         }
+    }
+
+    private func handle(_ command: WatchCommand) {
+        switch command {
+        case .alwaysSkip: alwaysSkipNow()
+        case .end: dismiss()
+        default: clock.apply(command, timeline: timeline, skipping: skipped)
+        }
+    }
+
+    /// Marks the current (or, in a rest, the coming) exercise and moves past it.
+    private func alwaysSkipNow() {
+        guard let n = timeline.exerciseToMark(at: clock.time) else { return }
+        skips.add(n, videoID: timeline.videoID)
+        if let target = timeline.autoSkipTarget(at: clock.time, skipping: skipped) { clock.seek(to: target) }
     }
 
     private var topBar: some View {
@@ -118,6 +140,14 @@ struct PlayerView: View {
                     .font(.system(size: 64, weight: .bold, design: .rounded)).monospacedDigit()
                     .foregroundStyle(color)
             }
+            if let n = timeline.exerciseToMark(at: clock.time),
+               let exercise = timeline.segments.first(where: { $0.kind == .work && $0.exerciseNumber == n }) {
+                Button { alwaysSkipNow() } label: {
+                    Label("Always skip \(exercise.name)", systemImage: "eye.slash")
+                        .font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                }
+                .foregroundStyle(Theme.muted)
+            }
         }
     }
 
@@ -131,7 +161,9 @@ struct PlayerView: View {
     }
 
     private func upNext(_ pos: TimelinePosition) -> some View {
-        let upcoming = timeline.segments.filter { $0.kind == .work && $0.start > clock.time }.prefix(3)
+        let upcoming = timeline.segments
+            .filter { $0.kind == .work && $0.start > clock.time && !skipped.contains($0.exerciseNumber) }
+            .prefix(3)
         return VStack(alignment: .leading, spacing: 8) {
             Text("UP NEXT").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted)
             ForEach(Array(upcoming), id: \.start) { seg in
@@ -148,12 +180,10 @@ struct PlayerView: View {
 
     private func controls(_ pos: TimelinePosition) -> some View {
         HStack(spacing: 10) {
-            ControlButton(title: "Back", filled: false) { clock.seek(to: timeline.backTarget(from: clock.time)) }
+            ControlButton(title: "Back", filled: false) { clock.apply(.back, timeline: timeline, skipping: skipped) }
             ControlButton(title: clock.isPlaying ? "Pause" : "Play", filled: false) { clock.togglePlay() }
-            ControlButton(title: "Skip", filled: true) {
-                if let t = timeline.skipTarget(from: clock.time) { clock.seek(to: t) }
-            }
-            .disabled(timeline.skipTarget(from: clock.time) == nil)
+            ControlButton(title: "Skip", filled: true) { clock.apply(.skip, timeline: timeline, skipping: skipped) }
+                .disabled(timeline.skipTarget(from: clock.time, skipping: skipped) == nil)
         }
     }
 }
@@ -183,16 +213,18 @@ private struct ControlButton: View {
     }
 }
 
-/// One thin bar per exercise; done = lime, current = dim lime, upcoming = grey.
+/// One thin bar per exercise; done = lime, current = dim lime, upcoming = grey, always-skipped = faint.
 private struct SegmentStrip: View {
     let timeline: WorkoutTimeline
     let time: Double
+    let skipped: Set<Int>
     var body: some View {
         let works = timeline.segments.filter { $0.kind == .work }
         HStack(spacing: 2) {
             ForEach(works, id: \.start) { seg in
                 Capsule()
-                    .fill(seg.end <= time ? Theme.work : (seg.start <= time ? Theme.work.opacity(0.45) : Theme.track))
+                    .fill(skipped.contains(seg.exerciseNumber) ? Theme.track.opacity(0.35)
+                          : seg.end <= time ? Theme.work : (seg.start <= time ? Theme.work.opacity(0.45) : Theme.track))
                     .frame(height: 5)
             }
         }

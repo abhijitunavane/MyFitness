@@ -75,36 +75,60 @@ struct TimelinePosition: Hashable {
 }
 
 extension WorkoutTimeline {
-    func position(at time: Double) -> TimelinePosition {
+    /// What to show at `time`. "Next" never names an exercise in `skipped` (exercise numbers).
+    func position(at time: Double, skipping skipped: Set<Int> = []) -> TimelinePosition {
         let segs = segments
         let count = exerciseCount
         guard let first = segs.first else {
             return TimelinePosition(phase: .finished, segment: nil, next: nil, remaining: 0, progress: 1, exerciseCount: 0)
         }
         if time < first.start {
-            return TimelinePosition(phase: .intro, segment: nil, next: first,
+            let next = segs.first { $0.kind == .work && !skipped.contains($0.exerciseNumber) }
+            return TimelinePosition(phase: .intro, segment: nil, next: next,
                                     remaining: first.start - time, progress: time / first.start, exerciseCount: count)
         }
         guard let i = segs.firstIndex(where: { time < $0.end }) else {
             return TimelinePosition(phase: .finished, segment: segs.last, next: nil, remaining: 0, progress: 1, exerciseCount: count)
         }
         let seg = segs[i]
-        let next = segs[(i + 1)...].first(where: { $0.kind == .work })
+        let next = segs[(i + 1)...].first { $0.kind == .work && !skipped.contains($0.exerciseNumber) }
         return TimelinePosition(phase: .segment, segment: seg, next: next,
                                 remaining: seg.end - time,
                                 progress: (time - seg.start) / seg.duration,
                                 exerciseCount: count)
     }
 
-    /// Where Skip goes: the start of the next exercise (jumping over any rest), or nil on the last one.
-    func skipTarget(from time: Double) -> Double? {
-        segments.first { $0.kind == .work && $0.start > time + 0.5 }?.start
+    /// Where Skip goes: the start of the next exercise (jumping over any rest and any always-skipped
+    /// exercise), or nil on the last one.
+    func skipTarget(from time: Double, skipping skipped: Set<Int> = []) -> Double? {
+        segments.first { $0.kind == .work && $0.start > time + 0.5 && !skipped.contains($0.exerciseNumber) }?.start
+    }
+
+    /// Inside an always-skipped exercise: where to jump (the next exercise not skipped, or the end of
+    /// the workout). Nil anywhere else, so rests and the intro play as normal.
+    func autoSkipTarget(at time: Double, skipping skipped: Set<Int>) -> Double? {
+        guard !skipped.isEmpty,
+              let current = segments.first(where: { $0.kind == .work && $0.start <= time && time < $0.end }),
+              skipped.contains(current.exerciseNumber) else { return nil }
+        let next = segments.first { $0.kind == .work && $0.start > current.start && !skipped.contains($0.exerciseNumber) }
+        return next?.start ?? segments.last?.end
+    }
+
+    /// Which exercise "Always skip" means right now: the one being done, or during a rest or the
+    /// intro the one coming up. Nil once the workout is over.
+    func exerciseToMark(at time: Double) -> Int? {
+        let pos = position(at: time)
+        switch pos.phase {
+        case .finished: return nil
+        case .intro: return pos.next?.exerciseNumber
+        case .segment: return pos.segment?.kind == .work ? pos.segment?.exerciseNumber : pos.next?.exerciseNumber
+        }
     }
 
     /// Where Back goes: restart the current (or just-finished) exercise,
     /// or the previous exercise if we're within 3 s of the start. Before the first exercise: video start.
-    func backTarget(from time: Double) -> Double {
-        let works = segments.filter { $0.kind == .work }
+    func backTarget(from time: Double, skipping skipped: Set<Int> = []) -> Double {
+        let works = segments.filter { $0.kind == .work && !skipped.contains($0.exerciseNumber) }
         guard let i = works.lastIndex(where: { $0.start <= time }) else { return 0 }
         if time - works[i].start > 3 || i == 0 { return works[i].start }
         return works[i - 1].start

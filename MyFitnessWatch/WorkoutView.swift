@@ -14,7 +14,7 @@ struct WorkoutView: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.25)) { context in
-            content(timeline.position(at: snapshot.estimatedTime(at: context.date)))
+            content(timeline.position(at: snapshot.estimatedTime(at: context.date), skipping: Set(snapshot.skipped)))
         }
         .focusable()
         .digitalCrownRotation($crown, from: -1_000_000, through: 1_000_000,

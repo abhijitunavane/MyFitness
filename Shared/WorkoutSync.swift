@@ -7,6 +7,10 @@ struct WorkoutSnapshot: Codable, Equatable {
     let time: Double
     let isPlaying: Bool
     let sentAt: Date
+    /// One per opening of the player, so the watch can tell workouts apart.
+    let workoutID: UUID
+    /// Exercise numbers marked "always skip" for this video, so the watch's "Next" matches the phone.
+    let skipped: [Int]
 
     /// Video time now, assuming playback carried on since `sentAt`. Never earlier than `time`,
     /// so a watch clock that's slightly behind the phone's can't run the countdown backwards.
@@ -34,12 +38,18 @@ struct WorkoutSnapshot: Codable, Equatable {
         [Self.key: (try? JSONEncoder().encode(self)) ?? Data()]
     }
 
-    init(videoID: String, time: Double, isPlaying: Bool, sentAt: Date) {
+    init(videoID: String, time: Double, isPlaying: Bool, sentAt: Date,
+         workoutID: UUID = WorkoutSnapshot.unidentified, skipped: [Int] = []) {
         self.videoID = videoID
         self.time = time
         self.isPlaying = isPlaying
         self.sentAt = sentAt
+        self.workoutID = workoutID
+        self.skipped = skipped
     }
+
+    /// For tests and previews that don't care which workout it is.
+    static let unidentified = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
 
     init?(message: [String: Any]) {
         guard let data = message[Self.key] as? Data,
@@ -57,7 +67,8 @@ enum SnapshotThrottle {
 
     static func shouldSend(_ new: WorkoutSnapshot, lastSent: WorkoutSnapshot?) -> Bool {
         guard let last = lastSent else { return true }
-        if new.videoID != last.videoID || new.isPlaying != last.isPlaying { return true }
+        if new.videoID != last.videoID || new.isPlaying != last.isPlaying
+            || new.workoutID != last.workoutID || new.skipped != last.skipped { return true }
         if abs(new.time - last.estimatedTime(at: new.sentAt)) > jumpThreshold { return true }
         return new.sentAt.timeIntervalSince(last.sentAt) >= refreshInterval
     }
@@ -73,6 +84,10 @@ enum WorkoutEnded {
 /// What the watch asks the phone to do.
 enum WatchCommand: String, Codable, CaseIterable {
     case skip, back, togglePlay
+    /// Skip the current exercise now and in every future workout of this video.
+    case alwaysSkip
+    /// Finish the workout: the phone closes the player, which ends the watch's workout.
+    case end
 
     private static let key = "command"
     var message: [String: Any] { [Self.key: rawValue] }
@@ -85,11 +100,13 @@ enum WatchCommand: String, Codable, CaseIterable {
 
 extension PlaybackClock {
     /// Applies a command from the watch using the same Skip/Back rules as the phone's buttons.
-    func apply(_ command: WatchCommand, timeline: WorkoutTimeline) {
+    /// `alwaysSkip` and `end` need the player screen (the skip list, closing), so they're handled there.
+    func apply(_ command: WatchCommand, timeline: WorkoutTimeline, skipping skipped: Set<Int> = []) {
         switch command {
-        case .skip: if let t = timeline.skipTarget(from: time) { seek(to: t) }
-        case .back: seek(to: timeline.backTarget(from: time))
+        case .skip: if let t = timeline.skipTarget(from: time, skipping: skipped) { seek(to: t) }
+        case .back: seek(to: timeline.backTarget(from: time, skipping: skipped))
         case .togglePlay: togglePlay()
+        case .alwaysSkip, .end: break
         }
     }
 }

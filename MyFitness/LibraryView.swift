@@ -1,0 +1,94 @@
+import SwiftUI
+
+/// Library tab: the bundled video workouts, their exercises, and the "always skip" list.
+/// Swipe an exercise to always skip it; restore it from the "Always skipped" section.
+struct LibraryView: View {
+    @ObservedObject private var skips = SkipStore.shared
+    private let timelines = WorkoutTimeline.bundledIDs.compactMap { WorkoutTimeline.bundled($0) }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(timelines) { t in
+                    Section {
+                        NavigationLink { WorkoutDetailView(timeline: t) } label: { VideoRow(timeline: t) }
+                    }
+                }
+            }
+            .navigationTitle("Library")
+        }
+    }
+}
+
+private struct VideoRow: View {
+    let timeline: WorkoutTimeline
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(timeline.title).font(.headline)
+            Text("\(timeline.exerciseCount) exercises · \(timeline.videoLength.clockString)\(timeline.usesDumbbells ? " · dumbbells" : "")")
+                .font(.subheadline).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+/// One video: start it, see its exercises, manage what's always skipped.
+struct WorkoutDetailView: View {
+    let timeline: WorkoutTimeline
+    @ObservedObject private var skips = SkipStore.shared
+    @State private var playing = false
+
+    var body: some View {
+        let skipped = skips.skipped(timeline.videoID)
+        let works = timeline.segments.filter { $0.kind == .work }
+        List {
+            Section {
+                Button { playing = true } label: {
+                    Label("Start workout", systemImage: "play.fill").font(.headline)
+                }
+                .foregroundStyle(Theme.work)
+            }
+            ForEach(timeline.blocks, id: \.name) { block in
+                Section("\(block.name) · \(Int(block.work)) s on / \(Int(block.rest)) s off") {
+                    ForEach(works.filter { $0.block == block.name && !skipped.contains($0.exerciseNumber) }, id: \.start) { seg in
+                        ExerciseRow(segment: seg)
+                            .swipeActions {
+                                Button("Always skip") { skips.add(seg.exerciseNumber, videoID: timeline.videoID) }
+                                    .tint(.gray)
+                            }
+                    }
+                }
+            }
+            if !skipped.isEmpty {
+                Section {
+                    ForEach(works.filter { skipped.contains($0.exerciseNumber) }, id: \.start) { seg in
+                        HStack {
+                            ExerciseRow(segment: seg).foregroundStyle(.secondary)
+                            Button("Restore") { skips.restore(seg.exerciseNumber, videoID: timeline.videoID) }
+                                .buttonStyle(.bordered).tint(Theme.work)
+                        }
+                    }
+                } header: {
+                    Text("Always skipped")
+                } footer: {
+                    Text("These are jumped over in every workout of this video.")
+                }
+            }
+        }
+        .navigationTitle(timeline.title)
+        .fullScreenCover(isPresented: $playing) { PlayerView(timeline: timeline) }
+    }
+}
+
+private struct ExerciseRow: View {
+    let segment: Segment
+    var body: some View {
+        HStack {
+            Text("\(segment.exerciseNumber). \(segment.name)")
+            Spacer()
+            Text(segment.start.clockString).foregroundStyle(.secondary).monospacedDigit()
+        }
+    }
+}
+
+#Preview { LibraryView().preferredColorScheme(.dark) }
