@@ -19,6 +19,8 @@ struct LibraryView: View {
         NavigationStack {
             List(timelines) { t in
                 Section(t.title) {
+                    NavigationLink("Start workout") { PlayerView(timeline: t) }
+                        .foregroundStyle(Theme.work)
                     ForEach(t.segments.filter { $0.kind == .work }, id: \.start) { seg in
                         HStack {
                             Text("\(seg.exerciseNumber). \(seg.name)")

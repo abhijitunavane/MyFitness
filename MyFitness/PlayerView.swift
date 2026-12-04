@@ -1,0 +1,184 @@
+import SwiftUI
+
+/// The "Video workout" screen from the design.
+struct PlayerView: View {
+    let timeline: WorkoutTimeline
+    var dumbbellKg: Double? = nil
+    @StateObject private var clock: WorkoutClock
+    @Environment(\.dismiss) private var dismiss
+
+    init(timeline: WorkoutTimeline, dumbbellKg: Double? = nil) {
+        self.timeline = timeline
+        self.dumbbellKg = dumbbellKg
+        _clock = StateObject(wrappedValue: WorkoutClock(videoID: timeline.videoID))
+    }
+
+    var body: some View {
+        let pos = timeline.position(at: clock.time)
+        VStack(spacing: 0) {
+            topBar
+            video
+            SegmentStrip(timeline: timeline, time: clock.time)
+                .padding(.horizontal, 16).padding(.top, 10)
+            current(pos).padding(.horizontal, 20).padding(.top, 16)
+            stats.padding(.horizontal, 20).padding(.top, 14)
+            upNext(pos).padding(.horizontal, 20).padding(.top, 16)
+            Spacer(minLength: 0)
+            controls(pos).padding(.horizontal, 20).padding(.bottom, 12)
+        }
+        .background(Theme.background)
+        .foregroundStyle(.white)
+        .preferredColorScheme(.dark)
+        .toolbar(.hidden, for: .navigationBar)
+        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+    }
+
+    private var topBar: some View {
+        HStack {
+            Button { dismiss() } label: {
+                Image(systemName: "xmark").font(.system(size: 15, weight: .bold))
+                    .frame(width: 40, height: 40).background(Theme.surface, in: Circle())
+            }
+            .accessibilityLabel("Close")
+            Spacer()
+            Text(timeline.title + (dumbbellKg.map { " · \(Int($0)) kg" } ?? ""))
+                .font(.system(size: 15, weight: .semibold)).lineLimit(1)
+            Spacer()
+            Text(clock.mode == .timerOnly ? "Timer" : "Video")
+                .font(.system(size: 13)).foregroundStyle(Theme.muted)
+                .frame(width: 40)
+        }
+        .padding(.horizontal, 16).padding(.bottom, 10)
+    }
+
+    @ViewBuilder private var video: some View {
+        if clock.mode == .timerOnly {
+            VStack(spacing: 6) {
+                Image(systemName: "timer").font(.system(size: 30))
+                Text("Video unavailable, running as a timer").font(.footnote)
+            }
+            .foregroundStyle(Theme.muted)
+            .frame(maxWidth: .infinity).frame(height: 120).background(Theme.surface)
+        } else {
+            YouTubePlayerView(clock: clock).aspectRatio(16 / 9, contentMode: .fit)
+        }
+    }
+
+    private func current(_ pos: TimelinePosition) -> some View {
+        let isRest = pos.segment?.kind == .rest || pos.phase == .intro
+        let color = isRest ? Theme.rest : Theme.work
+        let label: String = {
+            switch pos.phase {
+            case .intro: return "GET READY"
+            case .finished: return "DONE"
+            case .segment: return isRest ? "REST" : "EXERCISE \(pos.segment!.exerciseNumber) OF \(pos.exerciseCount)"
+            }
+        }()
+        let name = isRest ? "Next: \(pos.next?.name ?? "")" : (pos.segment?.name ?? timeline.title)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(label).foregroundStyle(color)
+                Spacer()
+                Text("\(clock.time.clockString) / \(timeline.videoLength.clockString)")
+                    .monospacedDigit().foregroundStyle(Theme.muted)
+            }
+            .font(.system(size: 14, weight: .semibold))
+            HStack(alignment: .lastTextBaseline, spacing: 12) {
+                Text(name).font(.system(size: 26, weight: .bold)).lineLimit(2).minimumScaleFactor(0.7)
+                Spacer()
+                Text(pos.remaining.clockString)
+                    .font(.system(size: 64, weight: .bold, design: .rounded)).monospacedDigit()
+                    .foregroundStyle(color)
+            }
+        }
+    }
+
+    /// Heart rate and calories arrive from the watch in step 3; placeholders for now.
+    private var stats: some View {
+        HStack(spacing: 10) {
+            StatTile(label: "Heart", value: "--", color: Theme.heart)
+            StatTile(label: "Active kcal", value: "--", color: Theme.energy)
+            StatTile(label: "Elapsed", value: max(0, clock.time - timeline.firstExerciseStart).clockString, color: .white)
+        }
+    }
+
+    private func upNext(_ pos: TimelinePosition) -> some View {
+        let upcoming = timeline.segments.filter { $0.kind == .work && $0.start > clock.time }.prefix(3)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("UP NEXT").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted)
+            ForEach(Array(upcoming), id: \.start) { seg in
+                HStack {
+                    Text(seg.name)
+                    Spacer()
+                    Text("\(Int(seg.duration)) s").foregroundStyle(Theme.muted).monospacedDigit()
+                }
+                .font(.system(size: 16))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func controls(_ pos: TimelinePosition) -> some View {
+        HStack(spacing: 10) {
+            ControlButton(title: "Back", filled: false) { clock.seek(to: backTarget()) }
+            ControlButton(title: clock.isPlaying ? "Pause" : "Play", filled: false) { clock.togglePlay() }
+            ControlButton(title: "Skip", filled: true) { if let t = skipTarget() { clock.seek(to: t) } }
+                .disabled(skipTarget() == nil)
+        }
+    }
+
+    /// Start of the next exercise (skipping any rest in between).
+    private func skipTarget() -> Double? {
+        timeline.segments.first { $0.kind == .work && $0.start > clock.time + 0.5 }?.start
+    }
+
+    /// Restart this exercise, or go to the previous one if we're less than 3 s in.
+    private func backTarget() -> Double {
+        let works = timeline.segments.filter { $0.kind == .work }
+        guard let i = works.lastIndex(where: { $0.start <= clock.time }) else { return 0 }
+        if clock.time - works[i].start > 3 || i == 0 { return works[i].start }
+        return works[i - 1].start
+    }
+}
+
+private struct StatTile: View {
+    let label: String, value: String, color: Color
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(.system(size: 12)).foregroundStyle(Theme.muted)
+            Text(value).font(.system(size: 24, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(color)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
+    }
+}
+
+private struct ControlButton: View {
+    let title: String, filled: Bool, action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 16, weight: filled ? .bold : .semibold))
+                .frame(maxWidth: .infinity).frame(height: 54)
+                .foregroundStyle(filled ? Theme.background : .white)
+                .background(filled ? Theme.work : Theme.surface, in: Capsule())
+        }
+    }
+}
+
+/// One thin bar per exercise; done = lime, current = dim lime, upcoming = grey.
+private struct SegmentStrip: View {
+    let timeline: WorkoutTimeline
+    let time: Double
+    var body: some View {
+        let works = timeline.segments.filter { $0.kind == .work }
+        HStack(spacing: 2) {
+            ForEach(works, id: \.start) { seg in
+                Capsule()
+                    .fill(seg.end <= time ? Theme.work : (seg.start <= time ? Theme.work.opacity(0.45) : Theme.track))
+                    .frame(height: 5)
+            }
+        }
+    }
+}
