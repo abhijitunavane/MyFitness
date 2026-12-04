@@ -1,0 +1,89 @@
+import OSLog
+import WatchConnectivity
+
+private let log = Logger(subsystem: "com.abhicodes.myfitness.watchkitapp", category: "watch-sync")
+
+/// The watch's side of WatchConnectivity: follows the phone's workout and sends Skip/Back/Pause.
+@MainActor
+final class WatchSession: NSObject, ObservableObject {
+    /// Where the phone's workout is; nil when no video workout is open on the phone.
+    @Published private(set) var snapshot: WorkoutSnapshot?
+    /// The bundled timeline for `snapshot`'s video; nil for a video the watch doesn't know.
+    @Published private(set) var timeline: WorkoutTimeline?
+    @Published private(set) var isReachable = false
+
+    func activate() {
+        // onAppear can run more than once; activating an active session again is pointless.
+        guard WCSession.isSupported(), WCSession.default.activationState != .activated else { return }
+        WCSession.default.delegate = self
+        WCSession.default.activate()
+    }
+
+    /// Returns false if the phone can't be reached right now.
+    @discardableResult
+    func send(_ command: WatchCommand) -> Bool {
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isReachable else {
+            log.info("Not sending \(command.rawValue, privacy: .public): iPhone not reachable")
+            return false
+        }
+        log.info("Sending \(command.rawValue, privacy: .public)")
+        session.sendMessage(command.message, replyHandler: nil) { error in
+            log.error("sendMessage failed: \(error.localizedDescription, privacy: .public)")
+        }
+        return true
+    }
+
+    nonisolated fileprivate enum Update: Sendable { case snapshot(WorkoutSnapshot), ended }
+
+    fileprivate func apply(_ update: Update) {
+        switch update {
+        case .ended:
+            snapshot = nil
+            timeline = nil
+        case .snapshot(let s):
+            guard s.supersedes(snapshot) else { return }
+            if timeline?.videoID != s.videoID { timeline = WorkoutTimeline.bundled(s.videoID) }
+            snapshot = s
+        }
+    }
+
+    nonisolated fileprivate static func update(from message: [String: Any]) -> Update? {
+        if WorkoutEnded.matches(message) { return .ended }
+        return WorkoutSnapshot(message: message).map(Update.snapshot)
+    }
+}
+
+extension WatchSession: WCSessionDelegate {
+    nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
+        if let error { log.error("WCSession activation failed: \(error.localizedDescription, privacy: .public)") }
+        // Whatever the phone last sent while this app wasn't running, unless it was left behind long ago.
+        var update = Self.update(from: session.receivedApplicationContext)
+        if case .snapshot(let s) = update, s.isStale(at: Date()) { update = nil }
+        let reachable = session.isReachable
+        Task { @MainActor in
+            self.isReachable = reachable
+            if let update { self.apply(update) }
+        }
+    }
+
+    nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
+        let reachable = session.isReachable
+        Task { @MainActor in self.isReachable = reachable }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        // A live message means the phone is reachable, even if no reachability change was delivered.
+        let reachable = session.isReachable
+        guard let update = Self.update(from: message) else { return }
+        Task { @MainActor in
+            self.isReachable = reachable
+            self.apply(update)
+        }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) {
+        guard let update = Self.update(from: context) else { return }
+        Task { @MainActor in self.apply(update) }
+    }
+}

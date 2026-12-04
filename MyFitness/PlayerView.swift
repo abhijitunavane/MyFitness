@@ -33,14 +33,26 @@ struct PlayerView: View {
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
         .toolbar(.hidden, for: .navigationBar)
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .onAppear {
+            UIApplication.shared.isIdleTimerDisabled = true
+            PhoneSession.shared.onCommand = { [clock, timeline] in clock.apply($0, timeline: timeline) }
+        }
+        .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
+            PhoneSession.shared.workoutEnded()
+        }
         .task {
             // A cancelled sleep (screen closed) must not switch to timer mode.
             guard (try? await Task.sleep(for: loadTimeout)) != nil else { return }
             clock.loadTimedOut()
         }
-        .onReceive(ticker) { clock.tick(now: $0) }
+        .onReceive(ticker) { now in
+            clock.tick(now: now)
+            // While loading, isPlaying is only the intent: the video isn't moving yet.
+            PhoneSession.shared.offer(WorkoutSnapshot(videoID: timeline.videoID, time: clock.time,
+                                                      isPlaying: clock.isPlaying && clock.mode != .loading,
+                                                      sentAt: now))
+        }
     }
 
     private var topBar: some View {

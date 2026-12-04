@@ -1,17 +1,24 @@
 import SwiftUI
 
-/// Watch screen 1 (exercise) and 2 (rest) from the design.
-/// For now the clock is local: it plays the timeline from `startOffset` as if the video
-/// had started when the view appeared. Later the iPhone's video time will drive it.
+/// Watch screen 1 (exercise) and 2 (rest) from the design, following the phone's video.
+/// Between snapshots it keeps counting from the last one; turning the Digital Crown back
+/// goes back an exercise.
 struct WorkoutView: View {
     let timeline: WorkoutTimeline
-    var startOffset: Double = 20 + 11 * 60 + 16   // 0:34 left of exercise 12, "Dumbbell Row + 3 sec hold", like the design
-    @State private var startDate = Date()
+    let snapshot: WorkoutSnapshot
+    let onBack: () -> Void
+    @State private var crown = 0.0
+    @State private var crownBack = CrownBackDetector(threshold: 4)
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.25)) { context in
-            let time = startOffset + context.date.timeIntervalSince(startDate)
-            content(timeline.position(at: time))
+            content(timeline.position(at: snapshot.estimatedTime(at: context.date)))
+        }
+        .focusable()
+        .digitalCrownRotation($crown, from: -1_000_000, through: 1_000_000,
+                              by: 1, sensitivity: .medium, isContinuous: false, isHapticFeedbackEnabled: true)
+        .onChange(of: crown) { _, value in
+            if crownBack.update(value) { onBack() }
         }
     }
 
@@ -124,5 +131,8 @@ struct ProgressBar: View {
 }
 
 #Preview {
-    WorkoutView(timeline: WorkoutTimeline.bundled("WxAkMuXERBE")!)
+    // 0:34 left of exercise 12, "Dumbbell Row + 3 sec hold", like the design.
+    WorkoutView(timeline: WorkoutTimeline.bundled("WxAkMuXERBE")!,
+                snapshot: WorkoutSnapshot(videoID: "WxAkMuXERBE", time: 20 + 11 * 60 + 16, isPlaying: true, sentAt: .now),
+                onBack: {})
 }
