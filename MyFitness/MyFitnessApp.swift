@@ -2,7 +2,12 @@ import SwiftUI
 
 @main
 struct MyFitnessApp: App {
-    init() { PhoneSession.shared.activate() }
+    @StateObject private var router = AppRouter.shared
+
+    init() {
+        PhoneSession.shared.activate()
+        AppRouter.shared.activate()
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -14,19 +19,15 @@ struct MyFitnessApp: App {
             }
             .tint(Theme.work)
             .preferredColorScheme(.dark)
+            // A video the watch asked for: open it and start it.
+            .sheet(item: $router.requested) { timeline in
+                NavigationStack { WorkoutDetailView(timeline: timeline, startsAtOnce: true) }
+            }
         }
     }
 }
 
 extension PlannedWorkout {
-    var title: String {
-        switch self {
-        case .video(let id): return WorkoutTimeline.bundled(id)?.title ?? "Video workout"
-        case .briskWalk: return "Brisk walk"
-        case .easyWalkOrRest: return "Easy walk + stretch, or rest"
-        }
-    }
-
     var detail: String {
         switch self {
         case .video(let id):
@@ -34,14 +35,6 @@ extension PlannedWorkout {
             return "\(Int((t.videoLength / 60).rounded())) min\(t.usesDumbbells ? " · dumbbells" : "")"
         case .briskWalk: return "45–60 min · start it on your watch"
         case .easyWalkOrRest: return "Rest days don't break your week"
-        }
-    }
-
-    var icon: String {
-        switch self {
-        case .video: return "flame.fill"
-        case .briskWalk: return "figure.walk"
-        case .easyWalkOrRest: return "leaf.fill"
         }
     }
 }

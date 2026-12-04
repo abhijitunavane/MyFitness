@@ -199,10 +199,10 @@ extension WorkoutTimeline {
 }
 
 extension WorkoutRecord {
-    /// What one device knows about a finished video workout.
+    /// What one device knows about a finished video workout (or one run as a timer on the watch).
     static func video(id: UUID, timeline: WorkoutTimeline, start: Date, end: Date,
-                      segments: [RecordedSegment]) -> WorkoutRecord {
-        WorkoutRecord(id: id, kind: .video, videoID: timeline.videoID, title: timeline.title, start: start,
+                      segments: [RecordedSegment], kind: Kind = .video) -> WorkoutRecord {
+        WorkoutRecord(id: id, kind: kind, videoID: timeline.videoID, title: timeline.title, start: start,
                       duration: end.timeIntervalSince(start), exercisesDone: timeline.exercisesDone(segments),
                       exerciseCount: timeline.exerciseCount, activeEnergy: nil, averageHeartRate: nil,
                       dumbbellKg: nil)

@@ -14,12 +14,14 @@ struct MyFitnessWatchApp: App {
     @WKApplicationDelegateAdaptor private var appDelegate: AppDelegate
     @StateObject private var session = WatchSession()
     @StateObject private var workout = WorkoutManager.shared
+    @StateObject private var timer = WatchTimerRunner()
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environmentObject(session)
                 .environmentObject(workout)
+                .environmentObject(timer)
                 .onAppear {
                     session.activate()
                     workout.onMetrics = { [session] in session.send($0) }
@@ -32,19 +34,21 @@ struct MyFitnessWatchApp: App {
     }
 }
 
-/// Waiting until the phone opens a video workout, then the workout and its controls.
+/// The phone's video workout, else one started here, else the last summary, else the start screen.
 struct RootView: View {
     @EnvironmentObject private var session: WatchSession
     @EnvironmentObject private var workout: WorkoutManager
+    @EnvironmentObject private var timer: WatchTimerRunner
 
     var body: some View {
-        if let snapshot = session.snapshot, let timeline = session.timeline {
-            TabView {
-                WorkoutView(timeline: timeline, snapshot: snapshot, metrics: workout.metrics) { session.send(.back) }
-                ControlsView(isPlaying: snapshot.isPlaying, isReachable: session.isReachable) { session.send($0) }
+        if let snapshot = session.snapshot, let timeline = session.timeline, workout.activity != .timer, !workout.isWalk {
+            pages(timeline: timeline, snapshot: snapshot, isReachable: session.isReachable, alwaysSkip: true) {
+                session.send($0)
             }
-            // Horizontal pages: vertical paging would take the Digital Crown, which means Back here.
-            .tabViewStyle(.page)
+        } else if let snapshot = timer.snapshot, let timeline = timer.timeline {
+            pages(timeline: timeline, snapshot: snapshot, isReachable: true, alwaysSkip: false) { timer.handle($0) }
+        } else if case .walk(let brisk)? = workout.activity, let startedAt = workout.startedAt {
+            WalkView(brisk: brisk, startedAt: startedAt, metrics: workout.metrics) { workout.end() }
         } else if let summary = workout.summary {
             SummaryView(record: summary) { kg in
                 if let kg, var updated = workout.summary {
@@ -54,18 +58,19 @@ struct RootView: View {
                 workout.summary = nil
             }
         } else {
-            WaitingView()
+            HomeView(openOnPhone: { session.send(OpenVideoRequest(videoID: $0)) },
+                     startTimer: { timer.start($0) },
+                     startWalk: { brisk in Task { await workout.start(.walk(brisk: brisk)) } })
         }
     }
-}
 
-private struct WaitingView: View {
-    var body: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "iphone").font(.system(size: 30)).foregroundStyle(Theme.work)
-            Text("Start a video workout on your iPhone")
-                .font(.system(size: 15, weight: .semibold))
-                .multilineTextAlignment(.center)
+    private func pages(timeline: WorkoutTimeline, snapshot: WorkoutSnapshot, isReachable: Bool, alwaysSkip: Bool,
+                       send: @escaping (WatchCommand) -> Void) -> some View {
+        TabView {
+            WorkoutView(timeline: timeline, snapshot: snapshot, metrics: workout.metrics) { send(.back) }
+            ControlsView(isPlaying: snapshot.isPlaying, isReachable: isReachable, showsAlwaysSkip: alwaysSkip, send: send)
         }
+        // Horizontal pages: vertical paging would take the Digital Crown, which means Back here.
+        .tabViewStyle(.page)
     }
 }

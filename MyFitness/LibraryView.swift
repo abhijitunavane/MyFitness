@@ -35,11 +35,14 @@ private struct VideoRow: View {
 /// One video: start it, see its exercises, manage what's always skipped.
 struct WorkoutDetailView: View {
     let timeline: WorkoutTimeline
+    /// Opens the player straight away (the watch asked for this video).
+    var startsAtOnce = false
     @ObservedObject private var skips = SkipStore.shared
     @ObservedObject private var log = WorkoutLog.shared
     @State private var playing = false
     @State private var finished: WorkoutRecord?
     @State private var summary: WorkoutRecord?
+    @State private var autoStarted = false
 
     var body: some View {
         let skipped = skips.skipped(timeline.videoID)
@@ -79,6 +82,10 @@ struct WorkoutDetailView: View {
             }
         }
         .navigationTitle(timeline.title)
+        .onAppear {
+            // Once: onAppear runs again when the player closes.
+            if startsAtOnce, !autoStarted { autoStarted = true; playing = true }
+        }
         .fullScreenCover(isPresented: $playing, onDismiss: {
             summary = finished
             finished = nil

@@ -2,9 +2,12 @@ import SwiftUI
 
 /// Watch screen 3 from the design: the buttons that move the video on the phone.
 /// Back is also on the Digital Crown; End closes the player on the phone, which saves the workout.
+/// The same screen drives a timer workout run on the watch alone.
 struct ControlsView: View {
     let isPlaying: Bool
     let isReachable: Bool
+    /// Off for a timer workout on the watch: the skip list lives on the phone.
+    var showsAlwaysSkip = true
     let send: (WatchCommand) -> Void
 
     var body: some View {
@@ -15,7 +18,7 @@ struct ControlsView: View {
             }
             HStack(spacing: 6) {
                 button("Back", icon: "backward.end.fill", command: .back)
-                button("Always skip", icon: "eye.slash", command: .alwaysSkip)
+                if showsAlwaysSkip { button("Always skip", icon: "eye.slash", command: .alwaysSkip) }
             }
             button("End", icon: "xmark", command: .end, tint: Theme.heart)
             if !isReachable {
@@ -41,5 +44,5 @@ struct ControlsView: View {
 }
 
 #Preview {
-    ControlsView(isPlaying: true, isReachable: true) { _ in }
+    ControlsView(isPlaying: true, isReachable: true, send: { _ in })
 }

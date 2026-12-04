@@ -1,0 +1,60 @@
+import OSLog
+import SwiftUI
+import UIKit
+import UserNotifications
+
+private let log = Logger(subsystem: "com.abhicodes.myfitness", category: "watch-sync")
+
+/// Opens a video workout the watch asked for: at once if the app is in front, otherwise through
+/// a notification the user taps.
+@MainActor
+final class AppRouter: NSObject, ObservableObject {
+    static let shared = AppRouter()
+
+    /// The workout to show (and start) now.
+    @Published var requested: WorkoutTimeline?
+
+    private static let videoIDKey = "videoID"
+
+    func activate() {
+        let center = UNUserNotificationCenter.current()
+        center.delegate = self
+        center.requestAuthorization(options: [.alert, .sound]) { _, error in
+            if let error { log.error("Notification permission failed: \(error.localizedDescription, privacy: .public)") }
+        }
+    }
+
+    func open(_ request: OpenVideoRequest) {
+        guard let timeline = WorkoutTimeline.bundled(request.videoID) else { return }
+        log.info("Opening \(request.videoID, privacy: .public), app state \(UIApplication.shared.applicationState.rawValue)")
+        if UIApplication.shared.applicationState == .active {
+            requested = timeline
+            return
+        }
+        let content = UNMutableNotificationContent()
+        content.title = timeline.title
+        content.body = "Tap to start the video your watch asked for."
+        content.sound = .default
+        content.userInfo = [Self.videoIDKey: request.videoID]
+        let note = UNNotificationRequest(identifier: "openVideo", content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(note) { error in
+            if let error { log.error("Couldn't post notification: \(error.localizedDescription, privacy: .public)") }
+        }
+    }
+}
+
+extension AppRouter: UNUserNotificationCenterDelegate {
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                            didReceive response: UNNotificationResponse) async {
+        guard let id = response.notification.request.content.userInfo[Self.videoIDKey] as? String else { return }
+        await MainActor.run { self.requested = WorkoutTimeline.bundled(id) }
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                            willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        // The app is in front after all: open the workout instead of showing a banner.
+        guard let id = notification.request.content.userInfo[Self.videoIDKey] as? String else { return [.banner, .sound] }
+        await MainActor.run { self.requested = WorkoutTimeline.bundled(id) }
+        return []
+    }
+}

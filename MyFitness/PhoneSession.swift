@@ -89,7 +89,17 @@ extension PhoneSession: WCSessionDelegate {
     /// The watch's numbers for a finished workout (and a weight picked on the watch), queued by
     /// WatchConnectivity so they arrive even if the phone app wasn't running.
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
-        receiveRecord(userInfo)
+        if receiveRecord(userInfo) { return }
+        receiveOpenRequest(userInfo)
+    }
+
+    /// Returns false if `info` isn't a request to open a video.
+    @discardableResult
+    nonisolated private func receiveOpenRequest(_ info: [String: Any]) -> Bool {
+        guard let request = OpenVideoRequest(message: info) else { return false }
+        log.info("Watch asked to open \(request.videoID, privacy: .public)")
+        Task { @MainActor in AppRouter.shared.open(request) }
+        return true
     }
 
     /// Returns false if `info` isn't a workout record.
@@ -109,6 +119,7 @@ extension PhoneSession: WCSessionDelegate {
 
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
         if receiveRecord(message) { return }
+        if receiveOpenRequest(message) { return }
         if let metrics = LiveMetrics(message: message) {
             Task { @MainActor in self.onMetrics?(metrics) }
             return

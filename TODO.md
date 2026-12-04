@@ -1,6 +1,6 @@
 # MyFitness: open TODOs
 
-Gaps found after steps 1–3 (4 Dec 2026). Tick them off as they're fixed.
+Gaps found after steps 1–7 (4 Dec 2026). Tick them off as they're fixed.
 
 ## Behaviour
 - [ ] **Phone app in the background:** the YouTube video stops, but the watch keeps counting and the
@@ -12,6 +12,11 @@ Gaps found after steps 1–3 (4 Dec 2026). Tick them off as they're fixed.
 ## Decide
 - [ ] Program start date: `Program.standard` assumes Monday 30 Nov 2026, so Mon–Thu of this week
       show as missed. Move it to Monday 7 Dec if the program should start fresh next week.
+
+- [ ] A video opened on the phone while a walk or watch timer runs: the watch keeps its own workout
+      and ignores the phone's (by design). Decide whether it should offer to switch.
+- [ ] Timer workouts on the watch don't use the "always skip" list (it lives on the phone).
+      Sync it to the watch via the application context if wanted.
 
 ## Check on real devices (the simulator can't show these)
 - [ ] Digital Crown → Back: does one deliberate turn trigger once? Tune `CrownBackDetector(threshold:)`

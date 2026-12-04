@@ -10,6 +10,22 @@ enum PlannedWorkout: Hashable, Sendable {
 
     static let bodyweightHIIT = "cbKkB3POqaY"
     static let dumbbellHIIT = "WxAkMuXERBE"
+
+    var title: String {
+        switch self {
+        case .video(let id): return WorkoutTimeline.bundled(id)?.title ?? "Video workout"
+        case .briskWalk: return "Brisk walk"
+        case .easyWalkOrRest: return "Easy walk + stretch, or rest"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .video: return "flame.fill"
+        case .briskWalk: return "figure.walk"
+        case .easyWalkOrRest: return "leaf.fill"
+        }
+    }
 }
 
 /// The six-month fat-loss program: a weekly routine, dumbbell phases by month,

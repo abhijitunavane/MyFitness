@@ -10,7 +10,20 @@ private let log = Logger(subsystem: "com.abhicodes.myfitness.watchkitapp", categ
 final class WorkoutManager: NSObject, ObservableObject {
     static let shared = WorkoutManager()
 
+    /// What the watch's workout is following.
+    enum Activity: Equatable {
+        /// The phone's video (snapshots come from the phone).
+        case video
+        /// A video's workout run as a timer on the watch (snapshots come from `TimerWorkout`).
+        case timer
+        /// A walk started on the watch; ends with its End button.
+        case walk(brisk: Bool)
+    }
+
     @Published private(set) var metrics: LiveMetrics?
+    /// The running activity; nil when no workout is running.
+    @Published private(set) var activity: Activity?
+    @Published private(set) var startedAt: Date?
     /// The workout just saved, for the summary screen; cleared when the user is done with it.
     @Published var summary: WorkoutRecord?
     /// Called with numbers worth showing on the phone.
@@ -28,20 +41,23 @@ final class WorkoutManager: NSObject, ObservableObject {
     private var timeline: WorkoutTimeline?
     private var ticker: Task<Void, Never>?
     private var isStarting = false
-    private var startedAt: Date?
     /// Set between `end()` and HealthKit confirming the save, so ending happens once.
     private var isEnding = false
 
     var isRunning: Bool { session != nil }
+    var isWalk: Bool { if case .walk = activity { return true } else { return false } }
 
     // MARK: Following the phone
 
-    /// Called whenever the phone's workout changes (nil: the phone closed the player).
-    func follow(_ snapshot: WorkoutSnapshot?, timeline: WorkoutTimeline?) {
+    /// Called whenever the followed workout changes (nil: the phone closed the player, or the
+    /// watch's timer workout ended). A walk ignores the phone's snapshots.
+    func follow(_ snapshot: WorkoutSnapshot?, timeline: WorkoutTimeline?, activity: Activity = .video) {
+        if isWalk { return }
+        if isRunning, self.activity != activity { return }       // the other source's workout is running
         self.snapshot = snapshot
         if let snapshot, snapshot.workoutID != WorkoutSnapshot.unidentified { workoutID = snapshot.workoutID }
         if timeline != nil { self.timeline = timeline }
-        if snapshot != nil, !isRunning { Task { await start() } }
+        if snapshot != nil, !isRunning { Task { await start(activity) } }
         if snapshot == nil, isRunning { end() }
         update(now: Date())
     }
@@ -49,6 +65,7 @@ final class WorkoutManager: NSObject, ObservableObject {
     /// Re-checks where the workout is: once a second, and whenever a snapshot arrives.
     private func update(now: Date) {
         guard let session, let builder, !isEnding else { return }
+        if isWalk { return }
         guard let snapshot else {
             // Launched by the phone before its first snapshot: wait, but not forever.
             if let startedAt, now.timeIntervalSince(startedAt) > WorkoutSnapshot.maxAge { end() }
@@ -75,15 +92,20 @@ final class WorkoutManager: NSObject, ObservableObject {
 
     /// Starts the HealthKit workout. Safe to call more than once (the phone can launch the
     /// watch app with a workout configuration, and the first snapshot starts it too).
-    func start() async {
+    func start(_ activity: Activity = .video) async {
         guard HKHealthStore.isHealthDataAvailable(), !isRunning, !isStarting else { return }
         isStarting = true
         defer { isStarting = false }
         do {
             try await store.requestAuthorization(toShare: [HKObjectType.workoutType()], read: Self.readTypes)
             let config = HKWorkoutConfiguration()
-            config.activityType = .highIntensityIntervalTraining
-            config.locationType = .indoor
+            if case .walk = activity {
+                config.activityType = .walking
+                config.locationType = .outdoor
+            } else {
+                config.activityType = .highIntensityIntervalTraining
+                config.locationType = .indoor
+            }
             let session = try HKWorkoutSession(healthStore: store, configuration: config)
             let builder = session.associatedWorkoutBuilder()
             builder.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: config)
@@ -94,7 +116,13 @@ final class WorkoutManager: NSObject, ObservableObject {
             recorder = SegmentRecorder()
             metrics = nil
             summary = nil
-            workoutID = snapshot?.workoutID ?? WorkoutSnapshot.unidentified
+            if case .walk = activity {
+                workoutID = UUID()
+                snapshot = nil
+            } else {
+                workoutID = snapshot?.workoutID ?? WorkoutSnapshot.unidentified
+            }
+            self.activity = activity
             let now = Date()
             startedAt = now
             session.startActivity(with: now)
@@ -117,7 +145,7 @@ final class WorkoutManager: NSObject, ObservableObject {
         let now = Date()
         recorder.finish(at: now)
         addSegments(recorder.takeNew(), to: builder)
-        if let timeline {
+        if !isWalk, let timeline {
             builder.addMetadata([Self.videoIDKey: timeline.videoID, Self.titleKey: timeline.title]) { _, error in
                 if let error { log.error("Couldn't add metadata: \(error.localizedDescription, privacy: .public)") }
             }
@@ -138,18 +166,28 @@ final class WorkoutManager: NSObject, ObservableObject {
             self.session = nil
             self.builder = nil
             isEnding = false
+            activity = nil
         }
     }
 
     /// Builds the summary and sends the phone this workout's calories and heart rate.
     private func report(builder: HKLiveWorkoutBuilder, workout: HKWorkout?, end: Date) {
-        guard let timeline, let startedAt else { return }
-        var record = WorkoutRecord.video(id: workoutID, timeline: timeline, start: startedAt, end: end,
-                                         segments: recorder.completed)
+        guard let startedAt else { return }
+        var record: WorkoutRecord
+        switch activity {
+        case .walk(let brisk)?:
+            record = .walk(id: workoutID, brisk: brisk, start: startedAt, end: end)
+        case .timer?, .video?, nil:
+            guard let timeline else { return }
+            record = .video(id: workoutID, timeline: timeline, start: startedAt, end: end,
+                            segments: recorder.completed, kind: activity == .timer ? .timer : .video)
+        }
         if let workout { record.duration = workout.duration }      // without the paused time
         let bpm = HKUnit.count().unitDivided(by: .minute())
         record.averageHeartRate = builder.statistics(for: HKQuantityType(.heartRate))?.averageQuantity()?.doubleValue(for: bpm)
         record.activeEnergy = builder.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie())
+        // Opening a video and closing it again isn't a workout (the same rule as the phone's log).
+        guard record.isWorthKeeping else { return }
         summary = record
         if workoutID != WorkoutSnapshot.unidentified { onRecord?(record) }
     }

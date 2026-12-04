@@ -34,6 +34,21 @@ final class WatchSession: NSObject, ObservableObject {
         return true
     }
 
+    /// Asks the phone to open a video workout: it opens at once if the app is in front,
+    /// otherwise the phone shows a notification to tap.
+    func send(_ request: OpenVideoRequest) {
+        let session = WCSession.default
+        guard session.activationState == .activated else { return }
+        if session.isReachable {
+            session.sendMessage(request.message, replyHandler: nil) { error in
+                log.error("sendMessage (open video) failed: \(error.localizedDescription, privacy: .public)")
+            }
+        } else {
+            session.transferUserInfo(request.message)
+        }
+        log.info("Asked iPhone to open \(request.videoID, privacy: .public)")
+    }
+
     /// Heart rate and calories for the phone's stat tiles; dropped if the phone isn't reachable.
     func send(_ metrics: LiveMetrics) {
         let session = WCSession.default
