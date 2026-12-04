@@ -4,13 +4,16 @@ import SwiftUI
 struct PlayerView: View {
     let timeline: WorkoutTimeline
     var dumbbellKg: Double? = nil
-    @StateObject private var clock: WorkoutClock
+    @StateObject private var clock = PlaybackClock()
+    /// How long YouTube gets to become ready before the workout runs as a timer.
+    private let loadTimeout: Duration = .seconds(12)
+    /// Drives the clock in timer-only mode. Kept as a property so re-renders don't restart it.
+    private let ticker = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
     @Environment(\.dismiss) private var dismiss
 
     init(timeline: WorkoutTimeline, dumbbellKg: Double? = nil) {
         self.timeline = timeline
         self.dumbbellKg = dumbbellKg
-        _clock = StateObject(wrappedValue: WorkoutClock(videoID: timeline.videoID))
     }
 
     var body: some View {
@@ -32,6 +35,12 @@ struct PlayerView: View {
         .toolbar(.hidden, for: .navigationBar)
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .task {
+            // A cancelled sleep (screen closed) must not switch to timer mode.
+            guard (try? await Task.sleep(for: loadTimeout)) != nil else { return }
+            clock.loadTimedOut()
+        }
+        .onReceive(ticker) { clock.tick(now: $0) }
     }
 
     private var topBar: some View {
@@ -61,7 +70,7 @@ struct PlayerView: View {
             .foregroundStyle(Theme.muted)
             .frame(maxWidth: .infinity).frame(height: 120).background(Theme.surface)
         } else {
-            YouTubePlayerView(clock: clock).aspectRatio(16 / 9, contentMode: .fit)
+            YouTubePlayerView(videoID: timeline.videoID, clock: clock).aspectRatio(16 / 9, contentMode: .fit)
         }
     }
 

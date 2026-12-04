@@ -113,6 +113,14 @@ extension WorkoutTimeline {
     }
 
     static let bundledIDs = ["cbKkB3POqaY", "WxAkMuXERBE"]
+
+    /// A YouTube video ID is exactly 11 characters of A–Z, a–z, 0–9, `-` and `_`.
+    /// Checked before an ID goes into the player's HTML.
+    static func isValidVideoID(_ id: String) -> Bool {
+        id.count == 11 && id.unicodeScalars.allSatisfy {
+            ("A"..."Z").contains($0) || ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "-" || $0 == "_"
+        }
+    }
 }
 
 extension Double {

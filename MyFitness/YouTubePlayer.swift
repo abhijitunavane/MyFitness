@@ -1,102 +1,24 @@
 import SwiftUI
 import WebKit
 
-/// Plays a YouTube video through the IFrame Player API and publishes its current time.
-/// The video's own time drives the workout, so ads and pauses can't push the timeline out of step.
-/// If the video can't load within `loadTimeout`, it switches to timer-only mode and keeps the clock itself.
-@MainActor
-final class WorkoutClock: ObservableObject {
-    enum Mode: Equatable { case loading, video, timerOnly }
-
-    @Published private(set) var time: Double = 0
-    @Published private(set) var isPlaying = false
-    @Published private(set) var mode: Mode = .loading
-
-    let videoID: String
-    private let loadTimeout: TimeInterval
+/// Sends the clock's play/pause/seek commands into the YouTube IFrame player.
+final class YouTubeWebPlayer: VideoPlayerCommands {
     weak var webView: WKWebView?
-    private var timer: Timer?
-    private var lastTick = Date()
 
-    init(videoID: String, loadTimeout: TimeInterval = 12) {
-        self.videoID = videoID
-        self.loadTimeout = loadTimeout
-        DispatchQueue.main.asyncAfter(deadline: .now() + loadTimeout) { [weak self] in
-            guard let self, self.mode == .loading else { return }
-            self.fallBackToTimer()
-        }
-    }
-
-    // MARK: Controls
-
-    func play() {
-        switch mode {
-        case .video: js("player.playVideo()")
-        case .timerOnly: isPlaying = true; lastTick = Date()
-        case .loading: break
-        }
-    }
-
-    func pause() {
-        switch mode {
-        case .video: js("player.pauseVideo()")
-        case .timerOnly: isPlaying = false
-        case .loading: break
-        }
-    }
-
-    func togglePlay() { isPlaying ? pause() : play() }
-
-    func seek(to t: Double) {
-        let target = max(0, t)
-        time = target
-        if mode == .video { js("player.seekTo(\(target), true)") }
-    }
-
-    func fallBackToTimer() {
-        mode = .timerOnly
-        webView?.isHidden = true
-        timer?.invalidate()
-        lastTick = Date()
-        timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.tick() }
-        }
-        isPlaying = true
-    }
-
-    private func tick() {
-        let now = Date()
-        if isPlaying { time += now.timeIntervalSince(lastTick) }
-        lastTick = now
-    }
-
-    // MARK: Messages from the page
-
-    fileprivate func handle(_ body: [String: Any]) {
-        switch body["event"] as? String {
-        case "ready":
-            mode = .video
-            js("player.playVideo()")
-        case "time":
-            if let t = body["time"] as? Double, mode == .video { time = t }
-        case "state":
-            // 1 = playing, 2 = paused, 0 = ended, 3 = buffering
-            if let s = body["state"] as? Int { isPlaying = (s == 1 || s == 3) }
-        case "error":
-            if mode != .timerOnly { fallBackToTimer() }
-        default: break
-        }
-    }
+    func play() { js("player.playVideo()") }
+    func pause() { js("player.pauseVideo()") }
+    func seek(to time: Double) { js("player.seekTo(\(time), true)") }
 
     private func js(_ code: String) {
         webView?.evaluateJavaScript(code, completionHandler: nil)
     }
-
-    deinit { timer?.invalidate() }
 }
 
+/// Plays a YouTube video through the IFrame Player API and forwards its events to `PlaybackClock`.
+/// All the rules (queued seeks, stale time reports, timer fallback) live in the clock.
 struct YouTubePlayerView: UIViewRepresentable {
-    @ObservedObject var clock: WorkoutClock
+    let videoID: String
+    let clock: PlaybackClock
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -108,8 +30,17 @@ struct YouTubePlayerView: UIViewRepresentable {
         web.isOpaque = false
         web.backgroundColor = .black
         web.scrollView.isScrollEnabled = false
-        clock.webView = web
-        web.loadHTMLString(Self.html(videoID: clock.videoID), baseURL: URL(string: "https://www.youtube.com"))
+
+        let player = YouTubeWebPlayer()
+        player.webView = web
+        clock.player = player
+
+        guard WorkoutTimeline.isValidVideoID(videoID) else {
+            // Not during the view update: publishing from inside makeUIView is undefined in SwiftUI.
+            Task { @MainActor [clock] in clock.videoFailed() }
+            return web
+        }
+        web.loadHTMLString(Self.html(videoID: videoID), baseURL: URL(string: "https://www.youtube.com"))
         return web
     }
 
@@ -121,14 +52,25 @@ struct YouTubePlayerView: UIViewRepresentable {
 
     /// Avoids a retain cycle between WKUserContentController and the clock.
     private final class MessageProxy: NSObject, WKScriptMessageHandler {
-        weak var clock: WorkoutClock?
-        init(clock: WorkoutClock) { self.clock = clock }
+        weak var clock: PlaybackClock?
+        init(clock: PlaybackClock) { self.clock = clock }
+
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let body = message.body as? [String: Any] else { return }
-            Task { @MainActor in self.clock?.handle(body) }
+            Task { @MainActor in
+                guard let clock = self.clock else { return }
+                switch body["event"] as? String {
+                case "ready": clock.videoReady()
+                case "time": if let t = (body["time"] as? NSNumber)?.doubleValue { clock.videoTime(t) }
+                case "state": if let s = (body["state"] as? NSNumber)?.intValue { clock.videoState(s) }
+                case "error": clock.videoFailed()
+                default: break
+                }
+            }
         }
     }
 
+    /// `videoID` must already have passed `WorkoutTimeline.isValidVideoID`.
     static func html(videoID: String) -> String {
         """
         <!doctype html><html><head>
