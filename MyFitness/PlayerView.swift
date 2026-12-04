@@ -5,6 +5,8 @@ struct PlayerView: View {
     let timeline: WorkoutTimeline
     var dumbbellKg: Double? = nil
     @StateObject private var clock = PlaybackClock()
+    /// Heart rate and calories from the watch; nil until it sends some.
+    @State private var metrics: LiveMetrics?
     /// How long YouTube gets to become ready before the workout runs as a timer.
     private let loadTimeout: Duration = .seconds(12)
     /// Drives the clock: counts on between the video's 0.25 s time reports, and runs timer-only mode.
@@ -38,6 +40,8 @@ struct PlayerView: View {
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
             PhoneSession.shared.onCommand = { [clock, timeline] in clock.apply($0, timeline: timeline) }
+            PhoneSession.shared.onMetrics = { metrics = $0 }
+            PhoneSession.shared.startWatchWorkout()
         }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
@@ -117,11 +121,11 @@ struct PlayerView: View {
         }
     }
 
-    /// Heart rate and calories arrive from the watch in step 3; placeholders for now.
+    /// Heart rate and calories come from the watch's workout session ("--" without a watch).
     private var stats: some View {
         HStack(spacing: 10) {
-            StatTile(label: "Heart", value: "--", color: Theme.heart)
-            StatTile(label: "Active kcal", value: "--", color: Theme.energy)
+            StatTile(label: "Heart", value: metrics?.heartRateText ?? "--", color: Theme.heart)
+            StatTile(label: "Active kcal", value: metrics?.activeEnergyText ?? "--", color: Theme.energy)
             StatTile(label: "Elapsed", value: max(0, clock.time - timeline.firstExerciseStart).clockString, color: .white)
         }
     }

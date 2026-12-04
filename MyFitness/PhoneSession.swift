@@ -1,3 +1,4 @@
+import HealthKit
 import OSLog
 import WatchConnectivity
 
@@ -10,6 +11,9 @@ final class PhoneSession: NSObject {
 
     /// Set by the open player; the watch's Skip/Back/Pause go here.
     var onCommand: ((WatchCommand) -> Void)?
+    /// Set by the open player; live heart rate and calories from the watch's workout.
+    var onMetrics: ((LiveMetrics) -> Void)?
+    private let healthStore = HKHealthStore()
     private var lastSent: WorkoutSnapshot?
 
     func activate() {
@@ -25,9 +29,24 @@ final class PhoneSession: NSObject {
         lastSent = snapshot
     }
 
+    /// Opens the watch app and starts its HealthKit workout, so heart rate and calories are
+    /// recorded without having to open the app on the watch first.
+    func startWatchWorkout() {
+        guard HKHealthStore.isHealthDataAvailable(), WCSession.isSupported(),
+              WCSession.default.activationState == .activated,
+              WCSession.default.isPaired, WCSession.default.isWatchAppInstalled else { return }
+        let config = HKWorkoutConfiguration()
+        config.activityType = .highIntensityIntervalTraining
+        config.locationType = .indoor
+        healthStore.startWatchApp(with: config) { _, error in
+            if let error { log.error("Couldn't start the watch workout: \(error.localizedDescription, privacy: .public)") }
+        }
+    }
+
     func workoutEnded() {
         lastSent = nil
         onCommand = nil
+        onMetrics = nil
         _ = deliver(WorkoutEnded.message)
     }
 
@@ -68,6 +87,10 @@ extension PhoneSession: WCSessionDelegate {
     }
 
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        if let metrics = LiveMetrics(message: message) {
+            Task { @MainActor in self.onMetrics?(metrics) }
+            return
+        }
         guard let command = WatchCommand(message: message) else { return }
         log.info("Watch sent \(command.rawValue, privacy: .public)")
         Task { @MainActor in self.onCommand?(command) }

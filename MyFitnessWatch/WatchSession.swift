@@ -34,6 +34,15 @@ final class WatchSession: NSObject, ObservableObject {
         return true
     }
 
+    /// Heart rate and calories for the phone's stat tiles; dropped if the phone isn't reachable.
+    func send(_ metrics: LiveMetrics) {
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isReachable else { return }
+        session.sendMessage(metrics.message, replyHandler: nil) { error in
+            log.error("sendMessage (metrics) failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     nonisolated fileprivate enum Update: Sendable { case snapshot(WorkoutSnapshot), ended }
 
     fileprivate func apply(_ update: Update) {

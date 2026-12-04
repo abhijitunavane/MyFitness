@@ -6,6 +6,8 @@ import SwiftUI
 struct WorkoutView: View {
     let timeline: WorkoutTimeline
     let snapshot: WorkoutSnapshot
+    /// Live heart rate and calories from the watch's workout session; nil before it starts.
+    let metrics: LiveMetrics?
     let onBack: () -> Void
     @State private var crown = 0.0
     @State private var crownBack = CrownBackDetector(threshold: 4)
@@ -26,7 +28,7 @@ struct WorkoutView: View {
     private func content(_ pos: TimelinePosition) -> some View {
         switch pos.phase {
         case .intro:
-            RestLayout(title: "GET READY", color: Theme.rest, counter: "", pos: pos)
+            RestLayout(title: "GET READY", color: Theme.rest, counter: "", pos: pos, metrics: metrics)
         case .finished:
             VStack(spacing: 6) {
                 Text("DONE").font(.headline).foregroundStyle(Theme.work)
@@ -34,10 +36,11 @@ struct WorkoutView: View {
             }
         case .segment:
             if let seg = pos.segment, seg.kind == .work {
-                ExerciseLayout(segment: seg, pos: pos)
+                ExerciseLayout(segment: seg, pos: pos, metrics: metrics)
             } else {
                 RestLayout(title: "REST", color: Theme.rest,
-                           counter: "\(pos.segment?.exerciseNumber ?? 0) / \(pos.exerciseCount)", pos: pos)
+                           counter: "\(pos.segment?.exerciseNumber ?? 0) / \(pos.exerciseCount)", pos: pos,
+                           metrics: metrics)
             }
         }
     }
@@ -46,6 +49,7 @@ struct WorkoutView: View {
 private struct ExerciseLayout: View {
     let segment: Segment
     let pos: TimelinePosition
+    let metrics: LiveMetrics?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -67,6 +71,7 @@ private struct ExerciseLayout: View {
                 .foregroundStyle(Theme.work)
 
             ProgressBar(progress: pos.progress, color: Theme.work)
+            StatsRow(metrics: metrics).padding(.top, 4)
 
             if let next = pos.next {
                 Text("Next: \(next.name)")
@@ -85,6 +90,7 @@ private struct RestLayout: View {
     let color: Color
     let counter: String
     let pos: TimelinePosition
+    let metrics: LiveMetrics?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -101,6 +107,7 @@ private struct RestLayout: View {
                 .foregroundStyle(color)
 
             ProgressBar(progress: pos.progress, color: color)
+            StatsRow(metrics: metrics).padding(.top, 4)
 
             Text("UP NEXT")
                 .font(.system(size: 11, weight: .semibold))
@@ -112,6 +119,24 @@ private struct RestLayout: View {
                 .minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+/// Heart rate on the left, calories on the right, same size and baseline on every screen.
+private struct StatsRow: View {
+    let metrics: LiveMetrics?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Label(metrics?.heartRateText ?? "--", systemImage: "heart.fill")
+                .foregroundStyle(Theme.heart)
+            Spacer()
+            Label("\(metrics?.activeEnergyText ?? "--") kcal", systemImage: "flame.fill")
+                .foregroundStyle(Theme.energy)
+        }
+        .font(.system(size: 14, weight: .semibold, design: .rounded))
+        .monospacedDigit()
+        .labelStyle(.titleAndIcon)
     }
 }
 
@@ -134,5 +159,6 @@ struct ProgressBar: View {
     // 0:34 left of exercise 12, "Dumbbell Row + 3 sec hold", like the design.
     WorkoutView(timeline: WorkoutTimeline.bundled("WxAkMuXERBE")!,
                 snapshot: WorkoutSnapshot(videoID: "WxAkMuXERBE", time: 15 + 11 * 60 + 16, isPlaying: true, sentAt: .now),
+                metrics: LiveMetrics(heartRate: 142, activeEnergy: 87, sentAt: .now),
                 onBack: {})
 }
