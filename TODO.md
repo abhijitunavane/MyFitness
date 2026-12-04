@@ -1,0 +1,25 @@
+# MyFitness: open TODOs
+
+Gaps found after steps 1–3 (4 Dec 2026). Tick them off as they're fixed.
+
+## Behaviour
+- [ ] **Phone app in the background:** the YouTube video stops, but the watch keeps counting and the
+      Health workout keeps running until 10 minutes of silence end it. Fix: on `scenePhase` background,
+      send a paused snapshot (and on return, a fresh one).
+- [ ] **watchOS ends the workout session itself** (rare): the next snapshot from the phone starts a
+      second workout. Fix: remember that this workout ID was ended and don't restart it.
+
+## Check on real devices (the simulator can't show these)
+- [ ] Digital Crown → Back: does one deliberate turn trigger once? Tune `CrownBackDetector(threshold:)`
+      and the crown sensitivity in `WorkoutView`.
+- [ ] Active calories rise during a workout (the simulator only fakes heart rate).
+- [ ] Ads in the in-app player don't knock the countdown out of step.
+- [ ] HealthKit works with a free Apple account (entitlement + 7-day provisioning).
+- [ ] Weekly reinstall job: launchd + `xcodebuild -allowProvisioningUpdates` + `xcrun devicectl device install app`.
+
+## Verify
+- [ ] Read a saved workout back from Health and confirm each exercise is a named segment.
+
+## Housekeeping
+- [ ] Push `scaffold-v1` and open a PR (nothing is pushed yet).
+- [ ] Decide whether `.claude/` (the code-reviewer skill) belongs in the repo.
