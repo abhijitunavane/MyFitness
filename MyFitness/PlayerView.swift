@@ -121,24 +121,13 @@ struct PlayerView: View {
 
     private func controls(_ pos: TimelinePosition) -> some View {
         HStack(spacing: 10) {
-            ControlButton(title: "Back", filled: false) { clock.seek(to: backTarget()) }
+            ControlButton(title: "Back", filled: false) { clock.seek(to: timeline.backTarget(from: clock.time)) }
             ControlButton(title: clock.isPlaying ? "Pause" : "Play", filled: false) { clock.togglePlay() }
-            ControlButton(title: "Skip", filled: true) { if let t = skipTarget() { clock.seek(to: t) } }
-                .disabled(skipTarget() == nil)
+            ControlButton(title: "Skip", filled: true) {
+                if let t = timeline.skipTarget(from: clock.time) { clock.seek(to: t) }
+            }
+            .disabled(timeline.skipTarget(from: clock.time) == nil)
         }
-    }
-
-    /// Start of the next exercise (skipping any rest in between).
-    private func skipTarget() -> Double? {
-        timeline.segments.first { $0.kind == .work && $0.start > clock.time + 0.5 }?.start
-    }
-
-    /// Restart this exercise, or go to the previous one if we're less than 3 s in.
-    private func backTarget() -> Double {
-        let works = timeline.segments.filter { $0.kind == .work }
-        guard let i = works.lastIndex(where: { $0.start <= clock.time }) else { return 0 }
-        if clock.time - works[i].start > 3 || i == 0 { return works[i].start }
-        return works[i - 1].start
     }
 }
 

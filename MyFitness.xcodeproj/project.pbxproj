@@ -37,6 +37,7 @@
 /* Begin PBXFileReference section */
 		A10000000000000000000010 /* MyFitness.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MyFitness.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000011 /* MyFitnessWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MyFitnessWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000012 /* MyFitnessTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MyFitnessTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -53,6 +54,11 @@
 		A10000000000000000000022 /* Shared */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Shared;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000023 /* MyFitnessTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = MyFitnessTests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -72,6 +78,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A10000000000000000000038 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -81,6 +94,7 @@
 				A10000000000000000000020 /* MyFitness */,
 				A10000000000000000000021 /* MyFitnessWatch */,
 				A10000000000000000000022 /* Shared */,
+				A10000000000000000000023 /* MyFitnessTests */,
 				A10000000000000000000051 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -90,6 +104,7 @@
 			children = (
 				A10000000000000000000010 /* MyFitness.app */,
 				A10000000000000000000011 /* MyFitnessWatch.app */,
+				A10000000000000000000012 /* MyFitnessTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -141,6 +156,27 @@
 			productReference = A10000000000000000000011 /* MyFitnessWatch.app */;
 			productType = "com.apple.product-type.application";
 		};
+		A10000000000000000000042 /* MyFitnessTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000074 /* Build configuration list for PBXNativeTarget "MyFitnessTests" */;
+			buildPhases = (
+				A10000000000000000000037 /* Sources */,
+				A10000000000000000000038 /* Frameworks */,
+				A10000000000000000000039 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A10000000000000000000022 /* Shared */,
+				A10000000000000000000023 /* MyFitnessTests */,
+			);
+			name = MyFitnessTests;
+			productName = MyFitnessTests;
+			productReference = A10000000000000000000012 /* MyFitnessTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -175,6 +211,7 @@
 			targets = (
 				A10000000000000000000040 /* MyFitness */,
 				A10000000000000000000041 /* MyFitnessWatch */,
+				A10000000000000000000042 /* MyFitnessTests */,
 			);
 		};
 /* End PBXProject section */
@@ -194,6 +231,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A10000000000000000000039 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -205,6 +249,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		A10000000000000000000034 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000037 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -370,6 +421,36 @@
 			};
 			name = Release;
 		};
+		A10000000000000000000087 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.abhicodes.myfitness.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		A10000000000000000000088 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.abhicodes.myfitness.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -396,6 +477,15 @@
 			buildConfigurations = (
 				A10000000000000000000085 /* Debug */,
 				A10000000000000000000086 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A10000000000000000000074 /* Build configuration list for PBXNativeTarget "MyFitnessTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000087 /* Debug */,
+				A10000000000000000000088 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

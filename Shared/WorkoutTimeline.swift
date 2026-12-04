@@ -91,6 +91,20 @@ extension WorkoutTimeline {
                                 exerciseCount: count)
     }
 
+    /// Where Skip goes: the start of the next exercise (jumping over any rest), or nil on the last one.
+    func skipTarget(from time: Double) -> Double? {
+        segments.first { $0.kind == .work && $0.start > time + 0.5 }?.start
+    }
+
+    /// Where Back goes: restart the current (or just-finished) exercise,
+    /// or the previous exercise if we're within 3 s of the start. Before the first exercise: video start.
+    func backTarget(from time: Double) -> Double {
+        let works = segments.filter { $0.kind == .work }
+        guard let i = works.lastIndex(where: { $0.start <= time }) else { return 0 }
+        if time - works[i].start > 3 || i == 0 { return works[i].start }
+        return works[i - 1].start
+    }
+
     /// Loads a timeline bundled with the app.
     static func bundled(_ videoID: String, bundle: Bundle = .main) -> WorkoutTimeline? {
         guard let url = bundle.url(forResource: videoID, withExtension: "json"),
