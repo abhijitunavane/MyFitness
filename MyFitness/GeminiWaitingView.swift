@@ -1,9 +1,10 @@
 import SwiftUI
 
 /// What's on screen while Gemini watches a video: what is happening, how long it has taken so
-/// far, which model is being asked (it changes when one is busy), and a way out.
+/// far, which model is being asked (it changes when one is busy), how it's going, and a way out.
+/// The screen stays on meanwhile: iOS drops the connection if the phone locks.
 struct GeminiWaitingView: View {
-    let model: String?
+    let status: GeminiWaitStatus
     let startedAt: Date
     let onCancel: () -> Void
     @State private var pulse = false
@@ -20,16 +21,23 @@ struct GeminiWaitingView: View {
 
             VStack(spacing: 6) {
                 Text("Gemini is watching the video").font(.title3.bold())
-                Text("It notes each exercise and when it starts. A 20–30 minute workout usually takes one to two minutes.")
+                Text("It notes each exercise and when it starts. A 20–30 minute workout usually takes one to two minutes. Keep MyFitness open; the screen stays on.")
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
 
             TimelineView(.periodic(from: startedAt, by: 1)) { context in
-                Text(max(0, context.date.timeIntervalSince(startedAt)).clockString)
-                    .font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit()
+                VStack(spacing: 6) {
+                    Text(max(0, context.date.timeIntervalSince(startedAt)).clockString)
+                        .font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit()
+                    if let line = status.line(now: context.date) {
+                        Text(line).font(.subheadline.weight(.medium))
+                            .foregroundStyle(status.retryAt == nil ? Theme.work : Theme.rest)
+                            .monospacedDigit()
+                    }
+                }
             }
 
-            if let model {
+            if let model = status.model {
                 Text(model).font(.caption).foregroundStyle(.secondary)
                     .padding(.horizontal, 10).padding(.vertical, 4)
                     .background(.quaternary, in: Capsule())
@@ -44,13 +52,16 @@ struct GeminiWaitingView: View {
         .frame(maxWidth: 360)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
         .padding()
+        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
 }
 
 #Preview {
     ZStack {
         Color.black.ignoresSafeArea()
-        GeminiWaitingView(model: "gemini-3.5-flash-lite", startedAt: .now.addingTimeInterval(-42), onCancel: {})
+        GeminiWaitingView(status: GeminiWaitStatus(model: "gemini-3.5-flash-lite", found: 7),
+                          startedAt: .now.addingTimeInterval(-42), onCancel: {})
     }
     .preferredColorScheme(.dark)
 }

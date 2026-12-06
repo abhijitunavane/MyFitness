@@ -10,7 +10,7 @@ struct ImportView: View {
     @State private var stage: Stage = .link
     @State private var draft: TimelineDraft?
     @State private var note: String?
-    @State private var watchingModel: String?
+    @State private var watchingStatus = GeminiWaitStatus()
     @State private var watchingSince = Date()
     @State private var readTask: Task<Void, Never>?
 
@@ -22,7 +22,7 @@ struct ImportView: View {
                 switch stage {
                 case .link: linkForm
                 case .reading(let what): VStack(spacing: 12) { ProgressView(); Text(what).foregroundStyle(.secondary) }
-                case .watching: GeminiWaitingView(model: watchingModel, startedAt: watchingSince) { readTask?.cancel() }
+                case .watching: GeminiWaitingView(status: watchingStatus, startedAt: watchingSince) { readTask?.cancel() }
                 case .editing:
                     if let draft {
                         TimelineEditorView(draft: draft, note: note) { t in
@@ -70,13 +70,13 @@ struct ImportView: View {
                                        || info.title.localizedCaseInsensitiveContains("weights"),
                                    items: chapters)
         if chapters.isEmpty, let key = gemini.key {
-            watchingModel = nil
+            watchingStatus = GeminiWaitStatus()
             watchingSince = Date()
             stage = .watching
             do {
                 let g = try await GeminiTimelineClient.fetchDraft(videoID: id, apiKey: key, model: gemini.model,
                                                                   videoLength: info.length, fallbackTitle: info.title,
-                                                                  onAttempt: { watchingModel = $0 })
+                                                                  onProgress: { watchingStatus.apply($0) })
                 result.items = g.items
                 result.usesDumbbells = result.usesDumbbells || g.usesDumbbells
                 if g.items.isEmpty { note = "Gemini found no exercises in this video." }

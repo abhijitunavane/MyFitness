@@ -5,7 +5,9 @@ import SwiftUI
 final class GeminiSettings: ObservableObject {
     static let shared = GeminiSettings()
     private static let account = "gemini-api-key"
-    private static let modelKey = "gemini.model"
+    /// "v2": earlier builds saved full Flash (20 free requests a day); this starts everyone on
+    /// Flash-Lite (500 a day).
+    private static let modelKey = "gemini.model.v2"
 
     @Published private(set) var hasKey = Keychain.read(account) != nil
     @Published var model: String = UserDefaults.standard.string(forKey: modelKey) ?? GeminiTimelineClient.defaultModel {
@@ -68,7 +70,7 @@ struct GeminiSettingsView: View {
                 } header: {
                     Text("Model")
                 } footer: {
-                    Text("Picked when the key was saved: the newest Flash model. \(GeminiTimelineClient.defaultModel) always points at the current one.")
+                    Text("Picked when the key was saved: the newest Flash-Lite model, which the free tier allows 500 times a day (full Flash: 20). \(GeminiTimelineClient.defaultModel) always points at the current one.")
                 }
             }
         }

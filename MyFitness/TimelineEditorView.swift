@@ -9,7 +9,7 @@ struct TimelineEditorView: View {
     @ObservedObject private var gemini = GeminiSettings.shared
     @Environment(\.dismiss) private var dismiss
     @State private var asking = false
-    @State private var askingModel: String?
+    @State private var askingStatus = GeminiWaitStatus()
     @State private var askingSince = Date()
     @State private var askTask: Task<Void, Never>?
     @State private var geminiError: String?
@@ -40,7 +40,7 @@ struct TimelineEditorView: View {
                 if asking {
                     ZStack {
                         Color.black.opacity(0.45).ignoresSafeArea()
-                        GeminiWaitingView(model: askingModel, startedAt: askingSince) { askTask?.cancel() }
+                        GeminiWaitingView(status: askingStatus, startedAt: askingSince) { askTask?.cancel() }
                     }
                     .transition(.opacity)
                 }
@@ -131,7 +131,7 @@ struct TimelineEditorView: View {
 
     private func askGemini() async {
         guard let key = gemini.key else { return }
-        askingModel = nil
+        askingStatus = GeminiWaitStatus()
         askingSince = Date()
         geminiError = nil
         asking = true
@@ -140,7 +140,7 @@ struct TimelineEditorView: View {
             let result = try await GeminiTimelineClient.fetchDraft(
                 videoID: draft.videoID, apiKey: key, model: gemini.model,
                 videoLength: draft.videoLength, fallbackTitle: draft.title,
-                onAttempt: { askingModel = $0 })
+                onProgress: { askingStatus.apply($0) })
             if Task.isCancelled { return }
             if result.items.isEmpty {
                 geminiError = "Gemini found no exercises in this video."

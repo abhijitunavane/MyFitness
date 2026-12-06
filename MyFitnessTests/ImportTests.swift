@@ -234,10 +234,11 @@ struct TapAlongTests {
 struct GeminiTests {
     @Test func requestAsksForJSONAboutTheVideo() throws {
         let req = try GeminiTimelineClient.request(videoID: "cbKkB3POqaY", apiKey: "KEY", model: "gemini-flash-latest")
-        #expect(req.url?.absoluteString == "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent")
+        // Streamed, so the connection stays busy while Gemini watches (Google's advice for video).
+        #expect(req.url?.absoluteString == "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:streamGenerateContent?alt=sse")
         #expect(req.httpMethod == "POST")
         #expect(req.value(forHTTPHeaderField: "x-goog-api-key") == "KEY")
-        #expect(req.url?.query == nil)                      // the key never goes in the URL
+        #expect(req.url?.query == "alt=sse")                // the key never goes in the URL
         let body = try #require(req.httpBody.flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] })
         let parts = try #require((body["contents"] as? [[String: Any]])?.first?["parts"] as? [[String: Any]])
         let file = try #require(parts.compactMap { $0["file_data"] as? [String: Any] }.first)
@@ -296,7 +297,16 @@ struct GeminiTests {
         let names = ["models/gemini-2.5-pro", "models/gemini-2.5-flash", "models/gemini-3-flash-preview",
                      "models/embedding-001", "models/gemini-2.0-flash"]
         #expect(GeminiTimelineClient.preferredModel(from: names) == "gemini-3-flash-preview")
-        #expect(GeminiTimelineClient.preferredModel(from: []) == "gemini-flash-latest")
+        #expect(GeminiTimelineClient.preferredModel(from: []) == "gemini-flash-lite-latest")
+    }
+
+    @Test func prefersFlashLiteForItsBiggerFreeAllowance() {
+        // Free tier: Flash-Lite allows 500 requests a day, full Flash only 20.
+        let names = ["gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-flash-lite-latest",
+                     "gemini-3.6-flash", "gemini-3.8-flash-tts"]
+        #expect(GeminiTimelineClient.preferredModel(from: names) == "gemini-3.5-flash-lite")
+        #expect(GeminiTimelineClient.rankedModels(from: names) ==
+                ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-lite-latest", "gemini-3.8-flash", "gemini-3.6-flash"])
     }
 
     private static let busy = try! JSONSerialization.data(withJSONObject: ["error": [
@@ -306,73 +316,183 @@ struct GeminiTests {
     private static let retired = try! JSONSerialization.data(withJSONObject: ["error": [
         "code": 404, "message": "This model models/gemini-2.5-flash is no longer available to new users.",
     ]])
-    private static let ok = try! JSONSerialization.data(withJSONObject: ["candidates": [["content": ["parts": [[
-        "text": #"{"exercises":[{"name":"Squats","start":15,"end":55}]}"#,
-    ]]]]]])
+    private static func overLimit(perDay: Bool, retryDelay: String = "20s") -> Data {
+        try! JSONSerialization.data(withJSONObject: ["error": [
+            "code": 429, "status": "RESOURCE_EXHAUSTED", "message": "You exceeded your current quota.",
+            "details": [
+                ["@type": "type.googleapis.com/google.rpc.QuotaFailure", "violations": [[
+                    "quotaId": perDay ? "GenerateRequestsPerDayPerProjectPerModel-FreeTier"
+                                      : "GenerateRequestsPerMinutePerProjectPerModel-FreeTier",
+                ]]],
+                ["@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": retryDelay],
+            ],
+        ]])
+    }
+    /// A streamed answer, cut into pieces the way Gemini sends it (one `data:` line per piece).
+    private static func stream(_ inner: String, pieces: Int = 3) -> [String] {
+        let size = max(1, inner.count / pieces + 1)
+        var chunks: [String] = []
+        var rest = Substring(inner)
+        while !rest.isEmpty { chunks.append(String(rest.prefix(size))); rest = rest.dropFirst(size) }
+        return chunks.map { chunk in
+            let json = try! JSONSerialization.data(withJSONObject: ["candidates": [["content": ["parts": [["text": chunk]]]]]])
+            return "data: " + String(decoding: json, as: UTF8.self)
+        }
+    }
+    private static let okInner = #"{"exercises":[{"name":"Squats","start":15,"end":55},{"name":"Lunges","start":65,"end":105}]}"#
     private static func list(_ names: [String]) -> Data {
         try! JSONSerialization.data(withJSONObject: ["models": names.map {
             ["name": "models/\($0)", "supportedGenerationMethods": ["generateContent"]]
         }])
     }
 
-    /// A fake Gemini: the model list, then one answer per model asked.
+    enum Reply { case ok, fail(Int, Data), lines([String]) }
+
+    /// A fake Gemini: the model list, then one reply per request; records the models asked and the waits.
     private final class FakeGemini {
         var asked: [String] = []
+        var waits: [Double] = []
         let models: [String]
-        let answer: (String) -> (Data, Int)
-        init(models: [String], answer: @escaping (String) -> (Data, Int)) { self.models = models; self.answer = answer }
+        let reply: (String, Int) -> Reply      // model, how many times it has been asked (1 = first)
+        init(models: [String], reply: @escaping (String, Int) -> Reply) { self.models = models; self.reply = reply }
 
-        func send(_ req: URLRequest) async throws -> (Data, Int) {
+        func send(_ req: URLRequest) async throws -> (status: Int, lines: AsyncThrowingStream<String, Error>) {
             let path = req.url!.lastPathComponent
-            if path == "models" { return (GeminiTests.list(models), 200) }
-            let model = path.replacingOccurrences(of: ":generateContent", with: "")
+            if path == "models" { return (200, Self.lines([String(decoding: GeminiTests.list(models), as: UTF8.self)])) }
+            let model = path.replacingOccurrences(of: ":streamGenerateContent", with: "")
             asked.append(model)
-            return answer(model)
+            switch reply(model, asked.filter { $0 == model }.count) {
+            case .ok: return (200, Self.lines(GeminiTests.stream(GeminiTests.okInner)))
+            case .lines(let l): return (200, Self.lines(l))
+            case .fail(let status, let body): return (status, Self.lines([String(decoding: body, as: UTF8.self)]))
+            }
+        }
+        func sleep(_ seconds: Double) async throws { waits.append(seconds) }
+        static func lines(_ l: [String]) -> AsyncThrowingStream<String, Error> {
+            AsyncThrowingStream { c in l.forEach { c.yield($0) }; c.finish() }
         }
     }
 
-    private func fetch(_ fake: FakeGemini, model: String = "gemini-3-flash-preview") async throws -> TimelineDraft {
-        try await GeminiTimelineClient.fetchDraft(videoID: "cbKkB3POqaY", apiKey: "K", model: model, videoLength: 100,
-                                                  fallbackTitle: "x", send: fake.send)
+    private func fetch(_ fake: FakeGemini, model: String = "gemini-3-flash-preview",
+                       onProgress: @MainActor (GeminiProgress) -> Void = { _ in }) async throws -> TimelineDraft {
+        try await GeminiTimelineClient.fetchDraft(videoID: "cbKkB3POqaY", apiKey: "K", model: model, videoLength: 200,
+                                                  fallbackTitle: "x", send: fake.send, sleep: fake.sleep,
+                                                  onProgress: onProgress)
     }
 
-    @Test func triesTheKeysOtherModelsWhenGeminiIsBusy() async throws {
-        let fake = FakeGemini(models: ["gemini-2.0-flash", "gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-2.5-pro"]) {
-            $0 == "gemini-3-flash-preview" ? (Self.busy, 503) : (Self.ok, 200)
+    @Test func readsAStreamedAnswerAndCountsExercisesAsTheyArrive() async throws {
+        let fake = FakeGemini(models: []) { _, _ in .ok }
+        var found: [Int] = []
+        let draft = try await fetch(fake) { if case .found(let n) = $0 { found.append(n) } }
+        #expect(draft.items.map(\.name) == ["Squats", "Lunges"])
+        #expect(found.last == 2)
+        #expect(found == found.sorted())
+    }
+
+    @Test func busyMeansWaitAndAskTheSameModelAgain() async throws {
+        let fake = FakeGemini(models: ["gemini-3.5-flash-lite"]) { _, n in n == 1 ? .fail(503, Self.busy) : .ok }
+        var events: [GeminiProgress] = []
+        _ = try await fetch(fake) { events.append($0) }
+        #expect(fake.asked == ["gemini-3-flash-preview", "gemini-3-flash-preview"])
+        #expect(fake.waits == [5])
+        #expect(events.contains(.waiting(seconds: 5)))
+    }
+
+    @Test func aModelThatStaysBusyGivesWayToTheNextOne() async throws {
+        let fake = FakeGemini(models: ["gemini-2.0-flash", "gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-2.5-pro"]) { m, _ in
+            m == "gemini-3-flash-preview" ? .fail(503, Self.busy) : .ok
         }
         let draft = try await fetch(fake)
-        #expect(draft.items.map(\.name) == ["Squats"])
-        // The newest other flash model the key can use, a lite one included; never a pro model.
+        #expect(draft.items.count == 2)
+        // Two waits on the chosen model, then the best other flash model the key can use; never pro.
+        #expect(fake.asked == ["gemini-3-flash-preview", "gemini-3-flash-preview", "gemini-3-flash-preview", "gemini-3.5-flash-lite"])
+        #expect(fake.waits == [5, 15])
+    }
+
+    @Test func aBusyMessageHalfwayThroughTheStreamCountsAsBusy() async throws {
+        let midway = ["data: " + String(decoding: Self.busy, as: UTF8.self)]
+        let fake = FakeGemini(models: []) { _, n in n == 1 ? .lines(midway) : .ok }
+        _ = try await fetch(fake)
+        #expect(fake.asked.count == 2 && fake.waits == [5])
+    }
+
+    @Test func overTheMinuteLimitWaitsAsLongAsGoogleSays() async throws {
+        let fake = FakeGemini(models: []) { _, n in n == 1 ? .fail(429, Self.overLimit(perDay: false, retryDelay: "21s")) : .ok }
+        _ = try await fetch(fake)
+        #expect(fake.asked == ["gemini-3-flash-preview", "gemini-3-flash-preview"])
+        #expect(fake.waits == [21])
+    }
+
+    @Test func dailyLimitUsedUpMovesStraightToAnotherModel() async throws {
+        let fake = FakeGemini(models: ["gemini-3-flash-preview", "gemini-3.5-flash-lite"]) { m, _ in
+            m == "gemini-3-flash-preview" ? .fail(429, Self.overLimit(perDay: true, retryDelay: "3600s")) : .ok
+        }
+        _ = try await fetch(fake)
         #expect(fake.asked == ["gemini-3-flash-preview", "gemini-3.5-flash-lite"])
+        #expect(fake.waits.isEmpty)
     }
 
     @Test func skipsARetiredModel() async throws {
-        let fake = FakeGemini(models: ["gemini-2.5-flash", "gemini-3.5-flash-lite"]) {
-            $0 == "gemini-2.5-flash" ? (Self.retired, 404) : (Self.ok, 200)
+        let fake = FakeGemini(models: ["gemini-2.5-flash", "gemini-3.5-flash-lite"]) { m, _ in
+            m == "gemini-2.5-flash" ? .fail(404, Self.retired) : .ok
         }
         _ = try await fetch(fake, model: "gemini-2.5-flash")
         #expect(fake.asked == ["gemini-2.5-flash", "gemini-3.5-flash-lite"])
+        #expect(fake.waits.isEmpty)
     }
 
     @Test func otherErrorsDontTryAgain() async {
         let bad = try! JSONSerialization.data(withJSONObject: ["error": ["code": 400, "message": "API key not valid."]])
-        let fake = FakeGemini(models: ["gemini-3.5-flash-lite"]) { _ in (bad, 400) }
+        let fake = FakeGemini(models: ["gemini-3.5-flash-lite"]) { _, _ in .fail(400, bad) }
         await #expect(throws: GeminiError.api("API key not valid.")) { try await fetch(fake) }
         #expect(fake.asked.count == 1)
     }
 
-    @Test func saysSoWhenEveryModelIsBusy() async {
-        let fake = FakeGemini(models: ["gemini-3-flash-preview", "gemini-3.5-flash-lite", "gemini-flash-latest"]) { _ in (Self.busy, 503) }
-        await #expect(throws: GeminiError.busy) { try await fetch(fake) }
-        #expect(fake.asked.count == 3 && Set(fake.asked).count == 3)       // each model once
+    @Test func aRealErrorOnTheLastRequestIsShownAsItIs() async {
+        let bad = try! JSONSerialization.data(withJSONObject: ["error": ["code": 400, "message": "API key expired."]])
+        var count = 0
+        let lastBad = FakeGemini(models: ["gemini-3.5-flash-lite"]) { _, _ in
+            count += 1
+            return count == GeminiTimelineClient.maxAttempts ? .fail(400, bad) : .fail(503, Self.busy)
+        }
+        await #expect(throws: GeminiError.api("API key expired.")) { try await fetch(lastBad) }
+        #expect(lastBad.asked.count == GeminiTimelineClient.maxAttempts)
     }
 
-    @Test func busyMeansOverloadedOrOverTheModelsLimit() {
-        #expect(GeminiTimelineClient.shouldTryAnother(status: 503, data: Self.busy))
-        #expect(GeminiTimelineClient.shouldTryAnother(status: 429, data: Data()))     // each model has its own free limit
-        #expect(GeminiTimelineClient.shouldTryAnother(status: 404, data: Self.retired))
-        #expect(!GeminiTimelineClient.shouldTryAnother(status: 400, data: Data()))
-        #expect(!GeminiTimelineClient.shouldTryAnother(status: 200, data: Self.ok))
+    @Test func givesUpAfterAFewRequestsWhenEverythingIsBusy() async {
+        let fake = FakeGemini(models: ["gemini-3-flash-preview", "gemini-3.5-flash-lite", "gemini-flash-latest"]) { _, _ in .fail(503, Self.busy) }
+        await #expect(throws: GeminiError.busy) { try await fetch(fake) }
+        #expect(fake.asked.count == GeminiTimelineClient.maxAttempts)
+    }
+
+    @Test func decidesWhatToDoAfterAFailure() {
+        typealias C = GeminiTimelineClient
+        #expect(C.retry(status: 503, body: Self.busy, retriesSoFar: 0) == .sameModel(after: 5))
+        #expect(C.retry(status: 500, body: Data(), retriesSoFar: 1) == .sameModel(after: 15))
+        #expect(C.retry(status: 503, body: Self.busy, retriesSoFar: 2) == .anotherModel)
+        #expect(C.retry(status: 429, body: Self.overLimit(perDay: false, retryDelay: "33.5s"), retriesSoFar: 0) == .sameModel(after: 33.5))
+        #expect(C.retry(status: 429, body: Self.overLimit(perDay: false, retryDelay: "300s"), retriesSoFar: 0) == .anotherModel)
+        #expect(C.retry(status: 429, body: Self.overLimit(perDay: true), retriesSoFar: 0) == .anotherModel)
+        #expect(C.retry(status: 429, body: Data(), retriesSoFar: 0) == .sameModel(after: 20))
+        #expect(C.retry(status: 404, body: Self.retired, retriesSoFar: 0) == .anotherModel)
+        #expect(C.retry(status: 400, body: Data(), retriesSoFar: 0) == .giveUp)
+    }
+
+    @Test func theWaitingCardSaysWhatIsHappening() {
+        let now = Date(timeIntervalSince1970: 1000)
+        var s = GeminiWaitStatus()
+        s.apply(.asking(model: "gemini-3.5-flash-lite"), now: now)
+        #expect(s.model == "gemini-3.5-flash-lite")
+        #expect(s.line(now: now) == nil)
+        s.apply(.found(1), now: now)
+        #expect(s.line(now: now) == "Found 1 exercise so far")
+        s.apply(.found(12), now: now)
+        #expect(s.line(now: now) == "Found 12 exercises so far")
+        s.apply(.waiting(seconds: 15), now: now)
+        #expect(s.line(now: now.addingTimeInterval(3)) == "Gemini is busy. Trying again in 12 s")
+        s.apply(.asking(model: "gemini-3.8-flash"), now: now)
+        #expect(s.line(now: now) == nil)           // a fresh request starts from nothing
+        #expect(s.model == "gemini-3.8-flash")
     }
 }
 

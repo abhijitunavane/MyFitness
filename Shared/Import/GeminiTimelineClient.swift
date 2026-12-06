@@ -25,15 +25,18 @@ enum GeminiError: Error, Equatable, LocalizedError {
 /// Asks Google Gemini to watch a public YouTube video and list its exercises with timings.
 /// The user's own API key is sent in a header, never in the URL, and is never logged.
 enum GeminiTimelineClient {
-    static let defaultModel = "gemini-flash-latest"
+    /// Flash-Lite: its free allowance is 500 requests a day, against 20 for full Flash.
+    static let defaultModel = "gemini-flash-lite-latest"
     private static let base = "https://generativelanguage.googleapis.com/v1beta/"
 
     static func request(videoID: String, apiKey: String, model: String) throws -> URLRequest {
-        guard isValidModel(model), let url = URL(string: base + "models/\(model):generateContent") else {
+        guard isValidModel(model), let url = URL(string: base + "models/\(model):streamGenerateContent?alt=sse") else {
             throw GeminiError.badModel
         }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
+        // With streaming this is the longest silence allowed; Gemini says nothing until it has
+        // watched the whole video.
         req.timeoutInterval = 300
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
@@ -109,8 +112,17 @@ enum GeminiTimelineClient {
         if let error = json["error"] as? [String: Any] {
             throw GeminiError.api(error["message"] as? String ?? "Unknown error")
         }
+        return try draft(fromText: text(of: json), videoID: videoID, videoLength: videoLength, fallbackTitle: fallbackTitle)
+    }
+
+    /// The text in one reply, or in one piece of a streamed reply.
+    private static func text(of json: [String: Any]) -> String {
         let parts = ((json["candidates"] as? [[String: Any]])?.first?["content"] as? [String: Any])?["parts"] as? [[String: Any]]
-        let text = parts?.compactMap { $0["text"] as? String }.joined() ?? ""
+        return parts?.compactMap { $0["text"] as? String }.joined() ?? ""
+    }
+
+    /// Reads the JSON plan Gemini wrote.
+    static func draft(fromText text: String, videoID: String, videoLength: Double, fallbackTitle: String) throws -> TimelineDraft {
         guard let answer = try? JSONDecoder().decode(Answer.self, from: Data(text.utf8)) else { throw GeminiError.unreadable }
         let items = answer.exercises.compactMap { e -> DraftItem? in
             let name = e.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -126,53 +138,144 @@ enum GeminiTimelineClient {
     }
 
     /// Used when the key's model list can't be read.
-    static let fallbackModels = ["gemini-flash-latest", "gemini-flash-lite-latest"]
-    /// At most this many models are asked for one video, so a bad day doesn't take ages.
-    static let maxAttempts = 4
+    static let fallbackModels = ["gemini-flash-lite-latest", "gemini-flash-latest"]
+    /// At most this many requests for one video, so a bad day doesn't take ages or use up the
+    /// free allowance.
+    static let maxAttempts = 5
+    /// Waits before asking a busy model again.
+    static let backoff: [Double] = [5, 15]
 
-    /// Worth asking another model: overloaded (500/503), over this model's own limit (429), or
-    /// the model has been retired or doesn't exist (404).
-    static func shouldTryAnother(status: Int, data: Data) -> Bool {
-        if [404, 429, 500, 503].contains(status) { return true }
-        guard status == 400,
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let message = (json["error"] as? [String: Any])?["message"] as? String else { return false }
-        let m = message.lowercased()
-        return m.contains("no longer available") || m.contains("is not found") || m.contains("not supported")
+    enum Retry: Equatable {
+        case sameModel(after: Double)
+        case anotherModel
+        case giveUp
     }
 
-    /// Sends a request and gives back the body and the HTTP status; tests replace it.
-    typealias Send = (URLRequest) async throws -> (Data, Int)
+    /// What to do after a failed request. Busy (500/503): wait and ask the same model again, twice,
+    /// then another model. Over the per-minute limit (429): wait as long as Google says, if that's
+    /// short. Daily limit used up, or the model is retired (404): another model at once (each model
+    /// has its own allowance). Anything else, such as a bad key: stop.
+    static func retry(status: Int, body: Data, retriesSoFar: Int) -> Retry {
+        let error = (try? JSONSerialization.jsonObject(with: body) as? [String: Any])?["error"] as? [String: Any]
+        let message = (error?["message"] as? String ?? "").lowercased()
+        let details = error?["details"] as? [[String: Any]] ?? []
+        switch status {
+        case 500, 502, 503, 504:
+            return retriesSoFar < backoff.count ? .sameModel(after: backoff[retriesSoFar]) : .anotherModel
+        case 429:
+            let quotas = details.flatMap { $0["violations"] as? [[String: Any]] ?? [] }.compactMap { $0["quotaId"] as? String }
+            if quotas.contains(where: { $0.contains("PerDay") }) || message.contains("per day") { return .anotherModel }
+            let delay = details.compactMap { $0["retryDelay"] as? String }.first
+                .flatMap { Double($0.trimmingCharacters(in: CharacterSet(charactersIn: "s"))) } ?? 20
+            return retriesSoFar < backoff.count && delay <= 60 ? .sameModel(after: delay) : .anotherModel
+        case 404:
+            return .anotherModel
+        case 400 where message.contains("no longer available") || message.contains("is not found") || message.contains("not supported"):
+            return .anotherModel
+        default:
+            return .giveUp
+        }
+    }
+
+    /// Sends a request and gives back the HTTP status and the reply line by line; tests replace it.
+    typealias Send = (URLRequest) async throws -> (status: Int, lines: AsyncThrowingStream<String, Error>)
 
     static let urlSession: Send = { req in
-        let (data, response) = try await URLSession.shared.data(for: req)
-        return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+        let (bytes, response) = try await URLSession.shared.bytes(for: req)
+        let lines = AsyncThrowingStream<String, Error> { c in
+            let task = Task {
+                do { for try await line in bytes.lines { c.yield(line) }; c.finish() } catch { c.finish(throwing: error) }
+            }
+            c.onTermination = { _ in task.cancel() }
+        }
+        return ((response as? HTTPURLResponse)?.statusCode ?? 0, lines)
     }
 
-    /// Asks the chosen model; if it's busy or retired, the newest other models the key can use.
-    /// `onAttempt` is told each model's name as it's asked, for the waiting screen.
+    private enum Reply {
+        case text(String)
+        case failed(status: Int, body: Data)
+    }
+
+    /// Reads a streamed reply ("data: {…}" lines), telling `onFound` how many exercises have
+    /// arrived so far. An error can come as the whole body or as a line partway through.
+    private static func collect(status: Int, lines: AsyncThrowingStream<String, Error>,
+                                onFound: (Int) async -> Void) async throws -> Reply {
+        guard status == 200 else {
+            var body = ""
+            for try await line in lines { body += line + "\n" }
+            return .failed(status: status, body: errorBody(Data(body.utf8)))
+        }
+        var text = ""
+        var found = 0
+        for try await line in lines {
+            guard line.hasPrefix("data:") else { continue }
+            let payload = Data(line.dropFirst(5).trimmingCharacters(in: .whitespaces).utf8)
+            guard let json = try? JSONSerialization.jsonObject(with: payload) as? [String: Any] else { continue }
+            if let error = json["error"] as? [String: Any] {
+                return .failed(status: error["code"] as? Int ?? 500, body: payload)
+            }
+            text += self.text(of: json)
+            let count = text.components(separatedBy: "\"name\"").count - 1
+            if count != found { found = count; await onFound(count) }
+        }
+        return .text(text)
+    }
+
+    /// The streaming endpoint may wrap an error in a list; this unwraps it.
+    private static func errorBody(_ data: Data) -> Data {
+        guard let list = try? JSONSerialization.jsonObject(with: data) as? [Any], let first = list.first,
+              let unwrapped = try? JSONSerialization.data(withJSONObject: first) else { return data }
+        return unwrapped
+    }
+
+    /// Asks the chosen model; when it's busy, waits and asks again, then tries the best other
+    /// models the key can use. `onProgress` feeds the waiting screen.
     static func fetchDraft(videoID: String, apiKey: String, model: String, videoLength: Double,
                            fallbackTitle: String, send: Send = urlSession,
-                           onAttempt: @MainActor (String) -> Void = { _ in }) async throws -> TimelineDraft {
-        var tried: [String] = []
+                           sleep: (Double) async throws -> Void = { try await Task.sleep(for: .seconds($0)) },
+                           onProgress: @MainActor (GeminiProgress) -> Void = { _ in }) async throws -> TimelineDraft {
+        var model = model
+        var givenUp: [String] = []
         var others: [String]?
-        var next: String? = model
-        while let m = next, tried.count < maxAttempts {
-            tried.append(m)
-            await onAttempt(m)
-            let req = try request(videoID: videoID, apiKey: apiKey, model: m)
-            let data: Data, status: Int
-            do { (data, status) = try await send(req) } catch {
+        var retries = 0
+        for attempt in 1...maxAttempts {
+            await onProgress(.asking(model: model))
+            let req = try request(videoID: videoID, apiKey: apiKey, model: model)
+            let reply: Reply
+            do {
+                let (status, lines) = try await send(req)
+                reply = try await collect(status: status, lines: lines) { await onProgress(.found($0)) }
+            } catch {
+                if Task.isCancelled { throw CancellationError() }
                 throw GeminiError.network(error.localizedDescription)
             }
-            guard shouldTryAnother(status: status, data: data) else {
-                return try draft(from: data, videoID: videoID, videoLength: videoLength, fallbackTitle: fallbackTitle)
+            let status: Int, body: Data
+            switch reply {
+            case .text(let text):
+                return try draft(fromText: text, videoID: videoID, videoLength: videoLength, fallbackTitle: fallbackTitle)
+            case .failed(let s, let b): (status, body) = (s, b)
             }
-            if others == nil {
-                let names = (try? await modelNames(apiKey: apiKey, send: send)) ?? []
-                others = names.isEmpty ? fallbackModels : rankedModels(from: names)
+            let next = retry(status: status, body: body, retriesSoFar: retries)
+            if next == .giveUp {
+                return try draft(from: body, videoID: videoID, videoLength: videoLength, fallbackTitle: fallbackTitle)
             }
-            next = others?.first { !tried.contains($0) }
+            guard attempt < maxAttempts else { break }
+            switch next {
+            case .giveUp: break
+            case .sameModel(let seconds):
+                retries += 1
+                await onProgress(.waiting(seconds: seconds))
+                try await sleep(seconds)
+            case .anotherModel:
+                givenUp.append(model)
+                if others == nil {
+                    let names = (try? await modelNames(apiKey: apiKey, send: send)) ?? []
+                    others = names.isEmpty ? fallbackModels : rankedModels(from: names)
+                }
+                guard let next = others?.first(where: { !givenUp.contains($0) }) else { throw GeminiError.busy }
+                model = next
+                retries = 0
+            }
         }
         throw GeminiError.busy
     }
@@ -181,10 +284,13 @@ enum GeminiTimelineClient {
     static func modelNames(apiKey: String, send: Send = urlSession) async throws -> [String] {
         var req = URLRequest(url: URL(string: base + "models?pageSize=200")!)
         req.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
-        let data: Data
-        do { (data, _) = try await send(req) } catch {
+        var body = ""
+        do {
+            for try await line in try await send(req).lines { body += line + "\n" }
+        } catch {
             throw GeminiError.network(error.localizedDescription)
         }
+        let data = Data(body.utf8)
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw GeminiError.unreadable }
         if let error = json["error"] as? [String: Any] { throw GeminiError.api(error["message"] as? String ?? "Unknown error") }
         return (json["models"] as? [[String: Any]] ?? [])
@@ -198,8 +304,8 @@ enum GeminiTimelineClient {
         preferredModel(from: try await modelNames(apiKey: apiKey))
     }
 
-    /// Every "flash" model that can watch a video, best first: newest version, then full before
-    /// lite, then stable before preview.
+    /// Every "flash" model that can watch a video, best first: lite before full (free allowance of
+    /// 500 requests a day against 20), then newest version, then stable before preview.
     static func rankedModels(from names: [String]) -> [String] {
         let excluded = ["image", "tts", "live", "audio", "embedding", "thinking", "8b"]
         func version(_ name: String) -> Double {
@@ -209,22 +315,52 @@ enum GeminiTimelineClient {
             .map { $0.hasPrefix("models/") ? String($0.dropFirst(7)) : $0 }
             .filter { $0.hasPrefix("gemini-") && $0.contains("flash") && !excluded.contains(where: $0.contains) }
             .sorted { a, b in
+                if a.contains("lite") != b.contains("lite") { return a.contains("lite") }
                 let (va, vb) = (version(a), version(b))
                 if va != vb { return va > vb }
-                if a.contains("lite") != b.contains("lite") { return !a.contains("lite") }
                 if a.contains("preview") != b.contains("preview") { return !a.contains("preview") }
                 return a < b
             }
     }
 
-    /// The newest general "flash" model (fast and cheap, and it watches video), else the alias.
+    /// The best model for this job from the key's list (see `rankedModels`), else the alias.
     static func preferredModel(from names: [String]) -> String {
-        rankedModels(from: names).first { !$0.contains("lite") } ?? defaultModel
+        rankedModels(from: names).first ?? defaultModel
     }
 
     static func isValidModel(_ model: String) -> Bool {
         !model.isEmpty && model.unicodeScalars.allSatisfy {
             ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "-" || $0 == "."
         }
+    }
+}
+
+/// What the waiting screen hears while Gemini works.
+enum GeminiProgress: Equatable {
+    case asking(model: String)
+    case found(Int)
+    case waiting(seconds: Double)
+}
+
+/// The waiting screen's state: which model is being asked and one line on how it's going.
+struct GeminiWaitStatus: Equatable {
+    var model: String?
+    var found = 0
+    var retryAt: Date?
+
+    mutating func apply(_ progress: GeminiProgress, now: Date = .now) {
+        switch progress {
+        case .asking(let m): model = m; found = 0; retryAt = nil
+        case .found(let n): found = n
+        case .waiting(let seconds): retryAt = now.addingTimeInterval(seconds)
+        }
+    }
+
+    func line(now: Date = .now) -> String? {
+        if let retryAt {
+            return "Gemini is busy. Trying again in \(max(0, Int(retryAt.timeIntervalSince(now).rounded(.up)))) s"
+        }
+        guard found > 0 else { return nil }
+        return found == 1 ? "Found 1 exercise so far" : "Found \(found) exercises so far"
     }
 }
