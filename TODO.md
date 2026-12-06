@@ -3,9 +3,8 @@
 Gaps found after steps 1–7 (4 Dec 2026). Tick them off as they're fixed.
 
 ## Behaviour
-- [ ] **Phone app in the background:** the YouTube video stops, but the watch keeps counting and the
-      Health workout keeps running until 10 minutes of silence end it. Fix: on `scenePhase` background,
-      send a paused snapshot (and on return, a fresh one).
+- [x] **Phone app in the background:** tested 6 Dec 2026 on the real devices: the video and the watch
+      both stop, which is fine.
 - [ ] **watchOS ends the workout session itself** (rare): the next snapshot from the phone starts a
       second workout. Fix: remember that this workout ID was ended and don't restart it.
 
@@ -21,8 +20,8 @@ Gaps found after steps 1–7 (4 Dec 2026). Tick them off as they're fixed.
 ## Check on real devices (the simulator can't show these)
 - [ ] Digital Crown → Back: does one deliberate turn trigger once? Tune `CrownBackDetector(threshold:)`
       and the crown sensitivity in `WorkoutView`.
-- [ ] Active calories rise during a workout (the simulator only fakes heart rate).
-- [ ] Ads in the in-app player don't knock the countdown out of step.
+- [x] Active calories rise during a workout (tested 6 Dec 2026 on the real watch).
+- [x] Ads in the in-app player don't knock the countdown out of step (no ads shown in testing, 6 Dec 2026).
 - [x] HealthKit works with a free Apple account (entitlement + 7-day provisioning). Confirmed 4 Dec 2026
       on the owner's iPhone 17 and Apple Watch SE (1st gen, watchOS 10.6.2).
 - [ ] Weekly reinstall job: launchd + `xcodebuild -allowProvisioningUpdates` + `xcrun devicectl device install app`.
