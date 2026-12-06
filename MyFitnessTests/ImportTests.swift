@@ -245,6 +245,10 @@ struct GeminiTests {
         let config = try #require(body["generationConfig"] as? [String: Any])
         #expect(config["responseMimeType"] as? String == "application/json")
         #expect(config["responseSchema"] != nil)
+        // Faster and cheaper: low-resolution frames, one every 2 s (exercises last 30 s or more).
+        #expect(config["mediaResolution"] as? String == "MEDIA_RESOLUTION_LOW")
+        let video = try #require(parts.compactMap { $0["video_metadata"] as? [String: Any] }.first)
+        #expect(video["fps"] as? Double == 0.5)
     }
 
     @Test func rejectsABadModelName() {

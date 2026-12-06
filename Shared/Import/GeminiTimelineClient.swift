@@ -38,7 +38,10 @@ enum GeminiTimelineClient {
         let body: [String: Any] = [
             "contents": [[
                 "parts": [
-                    ["file_data": ["file_uri": VideoLink.watchURL(videoID).absoluteString]],
+                    // One frame every 2 s instead of every second: exercises last 30 s or more,
+                    // and the on-screen timer and the instructor's voice fill in the exact second.
+                    ["file_data": ["file_uri": VideoLink.watchURL(videoID).absoluteString],
+                     "video_metadata": ["fps": 0.5]],
                     ["text": prompt],
                 ],
             ]],
@@ -46,6 +49,8 @@ enum GeminiTimelineClient {
                 "responseMimeType": "application/json",
                 "responseSchema": schema,
                 "temperature": 0,
+                // About a quarter of the tokens per frame; names and timers stay readable.
+                "mediaResolution": "MEDIA_RESOLUTION_LOW",
             ],
         ]
         req.httpBody = try JSONSerialization.data(withJSONObject: body)

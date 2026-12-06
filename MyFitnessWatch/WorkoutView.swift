@@ -24,11 +24,15 @@ struct WorkoutView: View {
         }
     }
 
+    /// Shown in place of the screen's label while the phone's video is paused, so a stopped
+    /// countdown doesn't look like the watch froze.
+    private var paused: String? { snapshot.isPlaying ? nil : "PAUSED" }
+
     @ViewBuilder
     private func content(_ pos: TimelinePosition) -> some View {
         switch pos.phase {
         case .intro:
-            RestLayout(title: "GET READY", color: Theme.rest, counter: "", pos: pos, metrics: metrics)
+            RestLayout(title: paused ?? "GET READY", color: Theme.rest, counter: "", pos: pos, metrics: metrics)
         case .finished:
             VStack(spacing: 6) {
                 Text("DONE").font(.headline).foregroundStyle(Theme.work)
@@ -36,9 +40,9 @@ struct WorkoutView: View {
             }
         case .segment:
             if let seg = pos.segment, seg.kind == .work {
-                ExerciseLayout(segment: seg, pos: pos, metrics: metrics)
+                ExerciseLayout(segment: seg, pos: pos, metrics: metrics, paused: paused)
             } else {
-                RestLayout(title: "REST", color: Theme.rest,
+                RestLayout(title: paused ?? "REST", color: Theme.rest,
                            counter: "\(pos.segment?.exerciseNumber ?? 0) / \(pos.exerciseCount)", pos: pos,
                            metrics: metrics)
             }
@@ -50,11 +54,12 @@ private struct ExerciseLayout: View {
     let segment: Segment
     let pos: TimelinePosition
     let metrics: LiveMetrics?
+    var paused: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text(segment.block == "Cool-down" ? "COOL-DOWN" : "EXERCISE").foregroundStyle(Theme.work)
+                Text(paused ?? (segment.block == "Cool-down" ? "COOL-DOWN" : "EXERCISE")).foregroundStyle(Theme.work)
                 Spacer()
                 Text("\(segment.exerciseNumber) / \(pos.exerciseCount)").foregroundStyle(Theme.muted)
             }
