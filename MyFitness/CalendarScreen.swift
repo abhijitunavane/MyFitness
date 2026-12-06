@@ -7,6 +7,8 @@ struct CalendarScreen: View {
     @ObservedObject private var log = WorkoutLog.shared
     @State private var month = Calendar.current.dateInterval(of: .month, for: .now)!.start
     @State private var selected = Calendar.current.startOfDay(for: .now)
+    /// The workout whose share card is open.
+    @State private var sharing: WorkoutRecord?
     /// Weeks start on Monday, like the program's weeks.
     private let calendar: Calendar = {
         var c = Calendar.current
@@ -23,11 +25,21 @@ struct CalendarScreen: View {
                     if records.isEmpty {
                         Text("No workouts").foregroundStyle(.secondary)
                     }
-                    ForEach(records) { WorkoutRow(record: $0) }
+                    ForEach(records) { record in
+                        WorkoutRow(record: record)
+                            .contextMenu {
+                                Button { sharing = record } label: { Label("Share card", systemImage: "square.and.arrow.up") }
+                            }
+                            .swipeActions(edge: .leading) {
+                                Button { sharing = record } label: { Label("Share", systemImage: "square.and.arrow.up") }
+                                    .tint(Theme.rest)
+                            }
+                    }
                         .onDelete { offsets in offsets.map { records[$0].id }.forEach(log.delete) }
                 }
             }
             .navigationTitle("Calendar")
+            .sheet(item: $sharing) { ShareCardSheet(record: $0) }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     ShareLink(item: WorkoutCSV(records: log.records),

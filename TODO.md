@@ -9,8 +9,8 @@ Gaps found after steps 1–7 (4 Dec 2026). Tick them off as they're fixed.
       workout IDs (`EndedWorkouts`) and doesn't restart them.
 
 ## Decide
-- [ ] Program start date: `Program.standard` assumes Monday 30 Nov 2026, so Mon–Thu of this week
-      show as missed. Move it to Monday 7 Dec if the program should start fresh next week.
+- [x] Program start date: chosen in Settings → Weekly routine and start date (6 Dec 2026). Still
+      defaults to Monday 30 Nov 2026; move it to 7 Dec there if the program should start fresh.
 
 - [ ] A video opened on the phone while a walk or watch timer runs: the watch keeps its own workout
       and ignores the phone's (by design). Decide whether it should offer to switch.
@@ -41,9 +41,37 @@ Gaps found after steps 1–7 (4 Dec 2026). Tick them off as they're fixed.
       watch app; check it works on the free account first).
 - [ ] Reminders are planned 14 days ahead; they stop if the app isn't opened for two weeks.
 
+## Import, routine, insights, cues, polish (built 6 Dec 2026)
+Check on the real devices:
+- [ ] **Gemini import:** add a key from Google AI Studio in Settings → Gemini, import a video with no
+      chapters, and check the plan against the video. Note how far off the timings are.
+- [ ] **Import from chapters:** a video whose description has timestamps fills the editor straight away.
+- [ ] **Imported workouts on the watch:** an imported video shows on the watch's Home and runs as a
+      watch timer (timelines go over `transferUserInfo`).
+- [ ] **Edited routine on the watch:** change a day; the watch's Home shows it.
+- [ ] **Spoken cues over the video:** "3, 2, 1", names and "Rest" are heard and the video keeps
+      playing. If speech pauses or interrupts the video, set the app's audio session to `.playback`
+      with `[.mixWithOthers, .duckOthers]` and `usesApplicationAudioSession = true` in `SpeechCoach`.
+- [ ] **Watch taps:** the countdown taps line up with the video's seconds; no double taps.
+- [ ] **Live Activity:** lock the phone mid-workout. (In the simulator the video pauses in the
+      background, so the countdown freezes, as expected.) Check the Dynamic Island while another app
+      is open.
+- [ ] **Body log in Health:** a weight entered in the app shows in Health; a smart-scale reading in
+      Health shows in the app; deleting one in the app doesn't bring it back.
+- [ ] **Share card:** share to Photos and Instagram; check the PNG size (1080 × 1350).
+
+Follow-ups:
+- [ ] The watch complication can't show imported workouts' titles or the edited routine: the widget
+      runs in its own process with its own (empty) `WorkoutStore` and default `PlanSettings`. Needs an
+      App Group (`group.com.abhicodes.myfitness`) on the watch app and the widget. Try it at the next
+      device install; if free provisioning refuses it, leave the default routine.
+- [ ] Muscle map and recovery (v3) aren't built yet.
+- [ ] Multi-week programs (v4) aren't built yet; the routine is one week that repeats.
+- [ ] Share preview in the share sheet shows a plain icon, not the card.
+
 ## Housekeeping
-- [ ] Push `scaffold-v1` and open a PR (nothing is pushed yet).
-- [ ] Decide whether `.claude/` (the code-reviewer skill) belongs in the repo.
+- [x] Repo: https://github.com/abhijitunavane/MyFitness (public), `main` and `scaffold-v1` pushed 6 Dec 2026.
+- [x] `.claude/` (the code-reviewer skill) is in the repo; `.claude/settings.local.json` is ignored.
 
 ## Installing on the real devices (notes, 4 Dec 2026)
 - The watch is an Apple Watch SE (1st gen); it can't go past watchOS 10, so the watch app targets watchOS 10.

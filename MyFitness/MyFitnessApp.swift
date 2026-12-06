@@ -9,6 +9,7 @@ struct MyFitnessApp: App {
         PhoneSession.shared.activate()
         AppRouter.shared.activate()
         ReminderScheduler.shared.activate()
+        WorkoutActivityController.endLeftovers()
     }
 
     var body: some Scene {

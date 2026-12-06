@@ -52,6 +52,7 @@ struct WorkoutSummaryView: View {
         .navigationTitle(record.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) { ShareWorkoutButton(record: withChosenWeight(record)) }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Done") {
                     if usesDumbbells { log.setDumbbellKg(kg ?? suggestedKg(record), for: id) }

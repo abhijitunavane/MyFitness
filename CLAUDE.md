@@ -34,6 +34,16 @@ Length 34:33; the first exercise starts at 15 s (measured 4 Dec 2026). The Cool-
 - **Skipping:** the user can skip the current exercise or mark it "always skip". Turning the Digital Crown goes back. The video seeks to match.
 - **Dumbbell weight:** logged for each workout so progress shows over time.
 - **Data:** stays on the device and is saved to the Health app. Export to CSV. No server.
+- **Importing any video (decided 5–6 Dec 2026):** paste a YouTube link. The app reads the title,
+  length and description; chapters ("0:15 Squats") become the plan. Otherwise Google Gemini (the
+  owner's own key, kept in the Keychain, sent in the `x-goog-api-key` header) watches the video and
+  returns the plan as JSON. Either way it opens in an editor, which also offers a work/rest pattern
+  and a tap-along mode (play the video, tap Exercise and Rest). Workouts are saved in `WorkoutStore`;
+  any of them, the built-ins too, can be edited or deleted, and Settings restores the built-ins.
+- **Editable routine:** each weekday picks a video, a brisk walk or rest; deleting a video in use turns
+  its days into rest days. The program start date is set in Settings. Both sync to the watch.
+- **Coaching cues:** a 3-2-1 countdown, the exercise name and "Rest, next …", spoken on the iPhone and
+  tapped on the watch; a seek never sets off a burst. Switches in Settings.
 - **Signing:** a free Apple account means the app must be reinstalled every 7 days. Plan: a weekly launchd job that runs `xcodebuild -allowProvisioningUpdates` and then `xcrun devicectl device install app`. The paid account ($99/year) removes the need. Check whether HealthKit works with a free account.
 
 ## Roadmap

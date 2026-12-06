@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		A10000000000000000000001 /* MyFitnessWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = A10000000000000000000011 /* MyFitnessWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		A100000000000000000000B0 /* MyFitnessWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A100000000000000000000B3 /* MyFitnessWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A100000000000000000000C0 /* MyFitnessLiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A100000000000000000000C3 /* MyFitnessLiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -25,6 +26,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = A100000000000000000000B5;
 			remoteInfo = MyFitnessWidget;
+		};
+		A100000000000000000000C1 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000099 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A100000000000000000000C5;
+			remoteInfo = MyFitnessLiveActivity;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -51,6 +59,17 @@
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A100000000000000000000C2 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A100000000000000000000C0 /* MyFitnessLiveActivity.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -58,6 +77,7 @@
 		A10000000000000000000011 /* MyFitnessWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MyFitnessWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000012 /* MyFitnessTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MyFitnessTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A100000000000000000000B3 /* MyFitnessWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MyFitnessWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A100000000000000000000C3 /* MyFitnessLiveActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MyFitnessLiveActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -84,6 +104,11 @@
 		A100000000000000000000B4 /* MyFitnessWidget */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = MyFitnessWidget;
+			sourceTree = "<group>";
+		};
+		A100000000000000000000C4 /* MyFitnessLiveActivity */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = MyFitnessLiveActivity;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -117,6 +142,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A100000000000000000000C7 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -128,6 +160,7 @@
 				A10000000000000000000022 /* Shared */,
 				A10000000000000000000023 /* MyFitnessTests */,
 				A100000000000000000000B4 /* MyFitnessWidget */,
+				A100000000000000000000C4 /* MyFitnessLiveActivity */,
 				A10000000000000000000051 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -139,6 +172,7 @@
 				A10000000000000000000011 /* MyFitnessWatch.app */,
 				A10000000000000000000012 /* MyFitnessTests.xctest */,
 				A100000000000000000000B3 /* MyFitnessWidget.appex */,
+				A100000000000000000000C3 /* MyFitnessLiveActivity.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -154,11 +188,13 @@
 				A10000000000000000000031 /* Frameworks */,
 				A10000000000000000000035 /* Resources */,
 				A10000000000000000000003 /* Embed Watch Content */,
+				A100000000000000000000C2 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				A10000000000000000000060 /* PBXTargetDependency */,
+				A100000000000000000000C9 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				A10000000000000000000020 /* MyFitness */,
@@ -234,6 +270,27 @@
 			productReference = A100000000000000000000B3 /* MyFitnessWidget.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		A100000000000000000000C5 /* MyFitnessLiveActivity */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A100000000000000000000CC /* Build configuration list for PBXNativeTarget "MyFitnessLiveActivity" */;
+			buildPhases = (
+				A100000000000000000000C6 /* Sources */,
+				A100000000000000000000C7 /* Frameworks */,
+				A100000000000000000000C8 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A10000000000000000000022 /* Shared */,
+				A100000000000000000000C4 /* MyFitnessLiveActivity */,
+			);
+			name = MyFitnessLiveActivity;
+			productName = MyFitnessLiveActivity;
+			productReference = A100000000000000000000C3 /* MyFitnessLiveActivity.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -270,6 +327,7 @@
 				A10000000000000000000041 /* MyFitnessWatch */,
 				A10000000000000000000042 /* MyFitnessTests */,
 				A100000000000000000000B5 /* MyFitnessWidget */,
+				A100000000000000000000C5 /* MyFitnessLiveActivity */,
 			);
 		};
 /* End PBXProject section */
@@ -297,6 +355,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		A100000000000000000000B8 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A100000000000000000000C8 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -334,6 +399,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A100000000000000000000C6 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -346,6 +418,11 @@
 			isa = PBXTargetDependency;
 			target = A100000000000000000000B5 /* MyFitnessWidget */;
 			targetProxy = A100000000000000000000B1 /* PBXContainerItemProxy */;
+		};
+		A100000000000000000000C9 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A100000000000000000000C5 /* MyFitnessLiveActivity */;
+			targetProxy = A100000000000000000000C1 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -406,6 +483,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = MyFitness;
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "MyFitness reads your heart rate and active calories during a workout, and your weight and waist measurements for the Progress tab.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "MyFitness saves your workouts, with each exercise, and the weight and waist measurements you log to the Health app.";
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -441,6 +519,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = MyFitness;
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "MyFitness reads your heart rate and active calories during a workout, and your weight and waist measurements for the Progress tab.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "MyFitness saves your workouts, with each exercise, and the weight and waist measurements you log to the Health app.";
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -608,6 +687,56 @@
 			};
 			name = Release;
 		};
+		A100000000000000000000CA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 8B69S3ANH4;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/MyFitnessLiveActivity-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = MyFitness;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.abhicodes.myfitness.liveactivity;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		A100000000000000000000CB /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 8B69S3ANH4;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/MyFitnessLiveActivity-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = MyFitness;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.abhicodes.myfitness.liveactivity;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -652,6 +781,15 @@
 			buildConfigurations = (
 				A100000000000000000000BA /* Debug */,
 				A100000000000000000000BB /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A100000000000000000000CC /* Build configuration list for PBXNativeTarget "MyFitnessLiveActivity" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A100000000000000000000CA /* Debug */,
+				A100000000000000000000CB /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

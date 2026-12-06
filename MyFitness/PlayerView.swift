@@ -18,6 +18,8 @@ struct PlayerView: View {
     @State private var logged = false
     /// Made once, on appear (a default value would build a new synthesizer on every re-render).
     @State private var coach: SpeechCoach?
+    /// The lock screen and Dynamic Island view of this workout.
+    @State private var liveActivity: WorkoutActivityController?
     /// How long YouTube gets to become ready before the workout runs as a timer.
     private let loadTimeout: Duration = .seconds(12)
     /// Drives the clock: counts on between the video's 0.25 s time reports, and runs timer-only mode.
@@ -25,6 +27,7 @@ struct PlayerView: View {
     /// Kept as a property so re-renders don't restart it.
     private let ticker = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
 
     init(timeline: WorkoutTimeline, dumbbellKg: Double? = nil, finished: Binding<WorkoutRecord?>) {
         self.timeline = timeline
@@ -54,6 +57,7 @@ struct PlayerView: View {
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
             if coach == nil { coach = SpeechCoach() }
+            if liveActivity == nil { liveActivity = WorkoutActivityController() }
             PhoneSession.shared.onCommand = { command in handle(command) }
             PhoneSession.shared.onMetrics = { metrics = $0 }
             PhoneSession.shared.startWatchWorkout()
@@ -61,6 +65,7 @@ struct PlayerView: View {
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
             coach?.stop()
+            liveActivity?.end()
             PhoneSession.shared.workoutEnded()
             logWorkout()      // already done by close(); this catches any other way out
         }
@@ -69,6 +74,9 @@ struct PlayerView: View {
             guard (try? await Task.sleep(for: loadTimeout)) != nil else { return }
             clock.loadTimedOut()
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { liveActivity?.freeze() }
+        }
         .onReceive(ticker) { now in
             clock.tick(now: now)
             if let target = timeline.autoSkipTarget(at: clock.time, skipping: skipped) { clock.seek(to: target) }
@@ -76,6 +84,9 @@ struct PlayerView: View {
                             isPlaying: clock.isPlaying && clock.mode != .loading, at: now)
             coach?.update(timeline, time: clock.time, isPlaying: clock.isPlaying && clock.mode != .loading,
                          skipping: skipped)
+            if clock.mode != .loading {
+                liveActivity?.update(timeline, time: clock.time, isPlaying: clock.isPlaying, skipping: skipped)
+            }
             // While loading, isPlaying is only the intent: the video isn't moving yet.
             PhoneSession.shared.offer(WorkoutSnapshot(videoID: timeline.videoID, time: clock.time,
                                                       isPlaying: clock.isPlaying && clock.mode != .loading,
