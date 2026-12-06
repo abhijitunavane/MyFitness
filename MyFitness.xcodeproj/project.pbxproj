@@ -226,8 +226,8 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				A100000000000000000000B4 /* MyFitnessWidget */,
 				A10000000000000000000022 /* Shared */,
+				A100000000000000000000B4 /* MyFitnessWidget */,
 			);
 			name = MyFitnessWidget;
 			productName = MyFitnessWidget;
@@ -415,12 +415,12 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1;
-				PRODUCT_BUNDLE_IDENTIFIER = com.abhicodes.myfitness;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-framework",
 					AppIntents,
 				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.abhicodes.myfitness;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -450,12 +450,12 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1;
-				PRODUCT_BUNDLE_IDENTIFIER = com.abhicodes.myfitness;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-framework",
 					AppIntents,
 				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.abhicodes.myfitness;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SWIFT_EMIT_LOC_STRINGS = YES;
