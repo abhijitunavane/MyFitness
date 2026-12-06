@@ -24,7 +24,12 @@ enum PlannedWorkout: Hashable, Sendable, CaseIterable {
     /// For the rectangular watch-face complication.
     var mediumTitle: String {
         switch self {
-        case .video(let id): return id == Self.dumbbellHIIT ? "Dumbbell HIIT" : "Bodyweight HIIT"
+        case .video(let id):
+            switch id {
+            case Self.dumbbellHIIT: return "Dumbbell HIIT"
+            case Self.bodyweightHIIT: return "Bodyweight HIIT"
+            default: return WorkoutTimeline.find(id)?.title ?? "Video workout"
+            }
         case .briskWalk: return "Brisk walk"
         case .easyWalkOrRest: return "Rest day"
         }
@@ -33,7 +38,12 @@ enum PlannedWorkout: Hashable, Sendable, CaseIterable {
     /// For small watch-face complications.
     var shortTitle: String {
         switch self {
-        case .video(let id): return id == Self.dumbbellHIIT ? "Weights" : "HIIT"
+        case .video(let id):
+            switch id {
+            case Self.dumbbellHIIT: return "Weights"
+            case Self.bodyweightHIIT: return "HIIT"
+            default: return "Video"
+            }
         case .briskWalk: return "Walk"
         case .easyWalkOrRest: return "Rest"
         }
@@ -82,18 +92,13 @@ struct Program {
     /// The Monday the program started.
     let start: Date
     var calendar: Calendar = .current
+    var routine: WeeklyRoutine = .standard
 
     /// Monday 30 Nov 2026, the week the routine was decided (4 Dec 2026).
     static let standard = Program(start: Calendar.current.date(from: DateComponents(year: 2026, month: 11, day: 30))!)
 
     func plan(on date: Date) -> PlannedWorkout {
-        // Gregorian weekday: 1 = Sunday … 7 = Saturday.
-        switch calendar.component(.weekday, from: date) {
-        case 2, 4, 6: return .video(PlannedWorkout.bodyweightHIIT)
-        case 3, 5: return .video(PlannedWorkout.dumbbellHIIT)
-        case 7: return .briskWalk
-        default: return .easyWalkOrRest
-        }
+        routine.plan(weekday: calendar.component(.weekday, from: date))
     }
 
     /// 1-based program week; days before the start count as week 1.

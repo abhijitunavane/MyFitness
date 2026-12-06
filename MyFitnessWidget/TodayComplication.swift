@@ -5,7 +5,7 @@ import WidgetKit
 /// complication only needs a new entry each midnight.
 struct TodayEntry: TimelineEntry {
     let date: Date
-    var plan: PlannedWorkout { Program.standard.plan(on: date) }
+    var plan: PlannedWorkout { Program.current.plan(on: date) }
 }
 
 struct TodayProvider: TimelineProvider {
@@ -32,7 +32,7 @@ struct TodayComplicationView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Label("Today", systemImage: plan.icon).font(.headline).foregroundStyle(Theme.work)
                 Text(plan.mediumTitle).font(.body).lineLimit(1)
-                Text(Program.standard.complicationDetail(on: entry.date)).font(.caption).foregroundStyle(.secondary)
+                Text(Program.current.complicationDetail(on: entry.date)).font(.caption).foregroundStyle(.secondary)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -6,6 +6,7 @@ enum GeminiError: Error, Equatable, LocalizedError {
     case api(String)
     case unreadable
     case network(String)
+    case keychain
 
     var errorDescription: String? {
         switch self {
@@ -14,6 +15,7 @@ enum GeminiError: Error, Equatable, LocalizedError {
         case .api(let message): "Gemini said: \(message)"
         case .unreadable: "Gemini's answer couldn't be read. Try again, or build the plan yourself."
         case .network(let message): "Couldn't reach Gemini: \(message)"
+        case .keychain: "The key couldn't be saved on this iPhone. Try again."
         }
     }
 }

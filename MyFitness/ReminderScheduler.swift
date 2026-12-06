@@ -23,7 +23,7 @@ final class ReminderScheduler: ObservableObject {
     }
 
     private let defaults = UserDefaults.standard
-    private var subscription: AnyCancellable?
+    private var subscriptions: Set<AnyCancellable> = []
     /// The last reschedule; each waits for the one before, so an older plan can't land last.
     private var work: Task<Void, Never>?
 
@@ -35,16 +35,21 @@ final class ReminderScheduler: ObservableObject {
 
     func activate() {
         // `records` publishes on every change (logged, merged, deleted); dropFirst skips the initial value.
-        subscription = WorkoutLog.shared.$records.dropFirst()
+        // A changed routine or start date changes what each reminder says. (objectWillChange fires
+        // before the change; the debounce runs after it has landed.)
+        WorkoutLog.shared.$records.dropFirst().map { _ in () }
+            .merge(with: PlanSettings.shared.objectWillChange.map { _ in () },
+                   WorkoutStore.shared.objectWillChange.map { _ in () })
             .debounce(for: .seconds(1), scheduler: RunLoop.main)
             .sink { [weak self] _ in self?.reschedule() }
+            .store(in: &subscriptions)
         reschedule()
     }
 
     func reschedule() {
         let center = UNUserNotificationCenter.current()
         let reminders = isEnabled
-            ? Reminders.plan(program: .standard, records: WorkoutLog.shared.records, now: Date(), time: time)
+            ? Reminders.plan(program: .current, records: WorkoutLog.shared.records, now: Date(), time: time)
             : []
         let previous = work
         work = Task {

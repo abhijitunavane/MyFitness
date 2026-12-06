@@ -38,13 +38,28 @@ struct LibraryView: View {
             .confirmationDialog(deleting.map { "Delete \($0.title)?" } ?? "",
                                 isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                                 titleVisibility: .visible, presenting: deleting) { t in
-                Button("Delete workout", role: .destructive) { store.delete(t.videoID) }
+                Button("Delete workout", role: .destructive) {
+                    PlanSettings.shared.routine.removeVideo(t.videoID)
+                    store.delete(t.videoID)
+                }
             } message: { t in
-                Text(store.isBuiltIn(t.videoID)
-                     ? "You can bring it back with Restore built-in workouts. Past workouts stay in your history."
-                     : "Past workouts stay in your history.")
+                Text(deleteMessage(t))
             }
         }
+    }
+}
+
+extension LibraryView {
+    private func deleteMessage(_ t: WorkoutTimeline) -> String {
+        var parts: [String] = []
+        let days = PlanSettings.shared.routine.dayNames(using: t.videoID)
+        if !days.isEmpty {
+            parts.append("\(ListFormatter.localizedString(byJoining: days)) become rest days in your routine.")
+        }
+        parts.append(store.isBuiltIn(t.videoID)
+                     ? "You can bring it back with Restore built-in workouts. Past workouts stay in your history."
+                     : "Past workouts stay in your history.")
+        return parts.joined(separator: " ")
     }
 }
 

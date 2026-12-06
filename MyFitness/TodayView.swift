@@ -4,7 +4,8 @@ import SwiftUI
 struct TodayView: View {
     @ObservedObject private var log = WorkoutLog.shared
     @State private var showsReminders = false
-    private let program = Program.standard
+    @ObservedObject private var planSettings = PlanSettings.shared
+    private var program: Program { planSettings.program }
 
     var body: some View {
         NavigationStack {
@@ -26,6 +27,8 @@ struct TodayView: View {
             }
             .navigationTitle("Today")
             .toolbar {
+                NavigationLink { RoutineEditorView() } label: { Image(systemName: "calendar.badge.clock") }
+                    .accessibilityLabel("Edit routine")
                 Button { showsReminders = true } label: { Image(systemName: "bell") }
                     .accessibilityLabel("Reminders")
             }

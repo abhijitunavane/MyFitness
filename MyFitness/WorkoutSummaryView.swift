@@ -58,7 +58,7 @@ struct WorkoutSummaryView: View {
     /// The weight already logged for this workout (from the watch), else the last one used for the video,
     /// else the program's suggestion for this week.
     private func suggestedKg(_ record: WorkoutRecord) -> Double {
-        record.dumbbellKg ?? record.videoID.flatMap(log.lastDumbbellKg) ?? Program.standard.suggestedKg(on: record.start)
+        record.dumbbellKg ?? record.videoID.flatMap(log.lastDumbbellKg) ?? Program.current.suggestedKg(on: record.start)
     }
 
     private func row(_ label: String, _ value: String, color: Color = .white) -> some View {

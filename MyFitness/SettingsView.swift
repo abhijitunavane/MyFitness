@@ -11,6 +11,7 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section("Plan") {
+                    NavigationLink("Weekly routine and start date") { RoutineEditorView() }
                     NavigationLink { ReminderSettingsForm() } label: {
                         LabeledContent("Reminders", value: reminders.isEnabled ? String(format: "%d:%02d", reminders.time.hour, reminders.time.minute) : "Off")
                     }

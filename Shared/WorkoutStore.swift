@@ -24,8 +24,8 @@ final class WorkoutStore: ObservableObject {
     private let skips: SkipStore?
     private var saved: Saved
 
-    /// `skips`: the always-skip lists to clear when a workout's exercises change (nil on the watch,
-    /// whose lists come from the phone).
+    /// `skips`: the always-skip lists to clear when a workout's exercises change or it goes away.
+    /// (The watch never edits workouts, and its lists are replaced by the phone's anyway.)
     init(directory: URL, bundle: Bundle = .main, skips: SkipStore? = nil) {
         self.skips = skips
         self.file = directory.appendingPathComponent("workouts.json")
@@ -63,13 +63,13 @@ final class WorkoutStore: ObservableObject {
     /// the video's list no longer fits and is cleared.
     func save(_ timeline: WorkoutTimeline, replacing old: WorkoutTimeline?) {
         save(timeline)
-        if let old, old.segments.filter({ $0.kind == .work }).map(\.name)
-            != timeline.segments.filter({ $0.kind == .work }).map(\.name) {
+        if old.map({ Self.exerciseNames($0) != Self.exerciseNames(timeline) }) ?? true {
             skips?.clear(timeline.videoID)
         }
     }
 
     func delete(_ videoID: String) {
+        skips?.clear(videoID)
         change {
             $0.custom.removeAll { $0.videoID == videoID }
             if isBuiltIn(videoID), !$0.hidden.contains(videoID) { $0.hidden.append(videoID) }
@@ -78,6 +78,12 @@ final class WorkoutStore: ObservableObject {
 
     /// Brings back deleted built-ins and undoes edits to them. Imported workouts stay.
     func restoreBuiltIns() {
+        for edited in saved.custom where isBuiltIn(edited.videoID) {
+            let shipped = WorkoutTimeline.bundled(edited.videoID, bundle: bundle)
+            if shipped.map({ Self.exerciseNames($0) != Self.exerciseNames(edited) }) ?? true {
+                skips?.clear(edited.videoID)
+            }
+        }
         change {
             $0.hidden = []
             $0.custom.removeAll { isBuiltIn($0.videoID) }
@@ -90,6 +96,10 @@ final class WorkoutStore: ObservableObject {
             $0.custom = timelines
             $0.hidden = WorkoutTimeline.bundledIDs.filter { id in !timelines.contains { $0.videoID == id } }
         }
+    }
+
+    private static func exerciseNames(_ t: WorkoutTimeline) -> [String] {
+        t.segments.filter { $0.kind == .work }.map(\.name)
     }
 
     private func change(_ edit: (inout Saved) -> Void) {
@@ -119,7 +129,9 @@ final class WorkoutStore: ObservableObject {
     }
 }
 
-/// Every workout timeline, sent from the phone to the watch in the application context.
+/// Every workout timeline, sent from the phone to the watch with `transferUserInfo` whenever the
+/// Library changes (not in the application context, which goes out with every snapshot and
+/// has a size limit).
 struct TimelineSet: Equatable {
     let timelines: [WorkoutTimeline]
 
@@ -135,6 +147,8 @@ struct TimelineSet: Equatable {
     func merged(into context: [String: Any]) -> [String: Any] {
         context.merging(message) { _, new in new }
     }
+
+    static func isTimelineSet(_ message: [String: Any]) -> Bool { message[key] is Data }
 
     init?(message: [String: Any]) {
         guard let data = message[Self.key] as? Data,

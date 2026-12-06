@@ -1,5 +1,6 @@
 import OSLog
 import WatchConnectivity
+import WidgetKit
 
 private let log = Logger(subsystem: "com.abhicodes.myfitness.watchkitapp", category: "watch-sync")
 
@@ -90,7 +91,12 @@ final class WatchSession: NSObject, ObservableObject {
     nonisolated fileprivate static func receiveSharedState(_ context: [String: Any]) {
         let lists = SkipLists(message: context)
         let timelines = TimelineSet(message: context)
+        let plan = PlanSync(message: context)
         Task { @MainActor in
+            if let plan, plan != PlanSync(PlanSettings.shared) {
+                PlanSettings.shared.apply(plan)
+                WidgetCenter.shared.reloadAllTimelines()
+            }
             if let lists, lists != SkipStore.shared.all { SkipStore.shared.replaceAll(with: lists) }
             if let timelines, timelines.timelines != WorkoutStore.shared.all {
                 WorkoutStore.shared.replaceAll(with: timelines.timelines)
@@ -132,6 +138,11 @@ extension WatchSession: WCSessionDelegate {
             self.isReachable = reachable
             self.apply(update)
         }
+    }
+
+    /// The phone's workouts (sent whenever its Library changes).
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
+        Self.receiveSharedState(userInfo)
     }
 
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) {

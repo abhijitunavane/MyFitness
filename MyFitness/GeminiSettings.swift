@@ -19,7 +19,7 @@ final class GeminiSettings: ObservableObject {
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw GeminiError.noKey }
         let best = try await GeminiTimelineClient.checkKey(trimmed)
-        Keychain.save(trimmed, for: Self.account)
+        guard Keychain.save(trimmed, for: Self.account) else { throw GeminiError.keychain }
         hasKey = true
         model = best
     }

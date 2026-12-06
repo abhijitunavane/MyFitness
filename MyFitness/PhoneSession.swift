@@ -23,12 +23,13 @@ final class PhoneSession: NSObject {
         WCSession.default.delegate = self
         WCSession.default.activate()
         SkipStore.shared.onChange = { [weak self] in self?.syncSharedState() }
-        WorkoutStore.shared.onChange = { [weak self] in self?.syncSharedState() }
+        WorkoutStore.shared.onChange = { [weak self] in self?.sendTimelines() }
+        PlanSettings.shared.onChange = { [weak self] in self?.syncSharedState() }
     }
 
-    /// Puts the "always skip" lists and every workout in the application context, so the
-    /// watch can list imported videos and its timer workouts skip the same exercises even
-    /// when the phone isn't around.
+    /// Puts the "always skip" lists and the routine in the application context, so the watch's
+    /// timer workouts skip the same exercises and its Home shows today's plan even when the
+    /// phone isn't around.
     func syncSharedState() {
         guard WCSession.isSupported() else { return }
         let session = WCSession.default
@@ -39,7 +40,19 @@ final class PhoneSession: NSObject {
     }
 
     private func withSharedState(_ message: [String: Any]) -> [String: Any] {
-        TimelineSet(WorkoutStore.shared.all).merged(into: SkipStore.shared.all.merged(into: message))
+        PlanSync(PlanSettings.shared).merged(into: SkipStore.shared.all.merged(into: message))
+    }
+
+    /// Sends every workout to the watch, replacing any older list still waiting to go.
+    /// Called when the Library changes and once each time the session activates.
+    func sendTimelines() {
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
+        for transfer in session.outstandingUserInfoTransfers where TimelineSet.isTimelineSet(transfer.userInfo) {
+            transfer.cancel()
+        }
+        session.transferUserInfo(TimelineSet(WorkoutStore.shared.all).message)
     }
 
     /// Called often (every tick); only sends what `SnapshotThrottle` lets through.
@@ -92,7 +105,10 @@ final class PhoneSession: NSObject {
 extension PhoneSession: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
         if let error { log.error("WCSession activation failed: \(error.localizedDescription, privacy: .public)") }
-        Task { @MainActor in self.syncSharedState() }
+        Task { @MainActor in
+            self.syncSharedState()
+            self.sendTimelines()
+        }
     }
 
     nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}

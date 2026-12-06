@@ -7,7 +7,7 @@ struct TodaysWorkoutIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let text = Program.standard.todaySummary(on: Date(), records: WorkoutLog.shared.records)
+        let text = Program.current.todaySummary(on: Date(), records: WorkoutLog.shared.records)
         return .result(dialog: IntentDialog(stringLiteral: text))
     }
 }
@@ -20,9 +20,9 @@ struct StartTodaysWorkoutIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let plan = Program.standard.plan(on: Date())
+        let plan = Program.current.plan(on: Date())
         guard case .video(let id) = plan, let timeline = WorkoutTimeline.find(id) else {
-            let text = Program.standard.todaySummary(on: Date(), records: WorkoutLog.shared.records)
+            let text = Program.current.todaySummary(on: Date(), records: WorkoutLog.shared.records)
             return .result(dialog: IntentDialog(stringLiteral: text))
         }
         AppRouter.shared.requested = timeline

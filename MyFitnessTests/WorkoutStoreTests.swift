@@ -154,6 +154,35 @@ struct WorkoutStoreTests {
         #expect(skips.skipped(old.videoID).isEmpty)
     }
 
+    @Test func deletingClearsTheAlwaysSkipList() {
+        let skips = SkipStore(defaults: UserDefaults(suiteName: "skips-\(UUID().uuidString)")!)
+        let store = WorkoutStore(directory: tempDir(), bundle: testBundle, skips: skips)
+        store.save(custom())
+        skips.add(1, videoID: "abcdefghijk")
+        store.delete("abcdefghijk")
+        #expect(skips.skipped("abcdefghijk").isEmpty)
+    }
+
+    @Test func aNewImportStartsWithNoSkips() {
+        let skips = SkipStore(defaults: UserDefaults(suiteName: "skips-\(UUID().uuidString)")!)
+        let store = WorkoutStore(directory: tempDir(), bundle: testBundle, skips: skips)
+        skips.add(1, videoID: "abcdefghijk")          // left over from before
+        store.save(custom(), replacing: nil)
+        #expect(skips.skipped("abcdefghijk").isEmpty)
+    }
+
+    @Test func restoringAnEditedBuiltInClearsItsSkipsButNotAnUneditedOnes() {
+        let skips = SkipStore(defaults: UserDefaults(suiteName: "skips-\(UUID().uuidString)")!)
+        let store = WorkoutStore(directory: tempDir(), bundle: testBundle, skips: skips)
+        let shipped = store.timeline("WxAkMuXERBE")!
+        store.save(custom("WxAkMuXERBE", title: "Edited"), replacing: shipped)
+        skips.add(1, videoID: "WxAkMuXERBE")
+        skips.add(3, videoID: "cbKkB3POqaY")
+        store.restoreBuiltIns()
+        #expect(skips.skipped("WxAkMuXERBE").isEmpty)
+        #expect(skips.skipped("cbKkB3POqaY") == [3])
+    }
+
     @Test func theWatchCopyMirrorsThePhone() {
         let phone = makeStore(tempDir())
         phone.save(custom())
@@ -170,6 +199,11 @@ struct TimelineSetTests {
         let set = TimelineSet([custom()])
         let back = try #require(TimelineSet(message: set.merged(into: ["other": 1])))
         #expect(back == set)
+    }
+
+    @Test func recognisesItsOwnTransfer() {
+        #expect(TimelineSet.isTimelineSet(TimelineSet([custom()]).message))
+        #expect(!TimelineSet.isTimelineSet(["skipLists": [:] as [String: [Int]]]))
     }
 
     @Test func ignoresAMessageWithoutTimelines() {

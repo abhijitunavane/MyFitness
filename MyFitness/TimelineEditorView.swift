@@ -16,7 +16,9 @@ struct TimelineEditorView: View {
     @State private var pattern = Pattern()
 
     init(draft: TimelineDraft, note: String? = nil, onSave: @escaping (WorkoutTimeline) -> Void) {
-        _draft = State(initialValue: draft)
+        var sorted = draft
+        sorted.items = draft.sortedItems          // rows in time order, like the "To fix" numbers
+        _draft = State(initialValue: sorted)
         _geminiError = State(initialValue: note)
         _lengthText = State(initialValue: draft.videoLength > 0 ? draft.videoLength.clockString : "")
         self.onSave = onSave
@@ -89,7 +91,7 @@ struct TimelineEditorView: View {
         }
         .fullScreenCover(isPresented: $tapping) {
             TapAlongView(videoID: draft.videoID, names: draft.sortedItems.map(\.name)) { items, endTime in
-                if !items.isEmpty { draft.items = items }
+                if !items.isEmpty { draft.items = items.sorted { $0.start < $1.start } }
                 if draft.videoLength <= 0 { lengthText = endTime.clockString }
             }
         }
@@ -123,7 +125,7 @@ struct TimelineEditorView: View {
             if result.items.isEmpty {
                 geminiError = "Gemini found no exercises in this video."
             } else {
-                draft.items = result.items
+                draft.items = result.sortedItems
                 draft.usesDumbbells = result.usesDumbbells || draft.usesDumbbells
                 if draft.title.isEmpty || draft.title == "Video workout" { draft.title = result.title }
                 geminiError = nil
@@ -151,14 +153,14 @@ private struct ItemRow: View {
                 Text("for").foregroundStyle(.secondary)
                 TextField("s", text: $lengthText)
                     .frame(width: 44).multilineTextAlignment(.trailing).keyboardType(.numberPad)
-                    .onChange(of: lengthText) { _, t in item.duration = Double(t) ?? 0 }
+                    .onChange(of: lengthText) { _, t in if let v = Double(t) { item.duration = v } }
                 Text("s").foregroundStyle(.secondary)
             }
             .font(.subheadline.monospacedDigit())
         }
         .onAppear { sync() }
-        .onChange(of: item.start) { _, _ in if Double(clock: startText) != item.start { sync() } }
-        .onChange(of: item.duration) { _, _ in if Double(lengthText) != item.duration { sync() } }
+        .onChange(of: item.start) { _, _ in if Double(clock: startText) != item.start { startText = item.start.clockString } }
+        .onChange(of: item.duration) { _, _ in if Double(lengthText) != item.duration { lengthText = String(Int(item.duration.rounded())) } }
     }
 
     private func sync() {

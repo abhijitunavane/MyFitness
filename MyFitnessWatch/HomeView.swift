@@ -8,9 +8,10 @@ struct HomeView: View {
     let startWalk: (Bool) -> Void
     @State private var asked: String?
     @ObservedObject private var store = WorkoutStore.shared
+    @ObservedObject private var planSettings = PlanSettings.shared
 
     var body: some View {
-        let plan = Program.standard.plan(on: .now)
+        let plan = planSettings.program.plan(on: .now)
         List {
             Section {
                 Label(plan.title, systemImage: plan.icon).foregroundStyle(Theme.work)

@@ -4,7 +4,8 @@ import SwiftUI
 /// Progress tab: workouts and minutes per program week, and the dumbbell weight over time.
 struct ProgressScreen: View {
     @ObservedObject private var log = WorkoutLog.shared
-    private let program = Program.standard
+    @ObservedObject private var planSettings = PlanSettings.shared
+    private var program: Program { planSettings.program }
 
     var body: some View {
         NavigationStack {
