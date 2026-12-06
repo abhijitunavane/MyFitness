@@ -3,6 +3,7 @@ import SwiftUI
 /// Today tab: what the weekly routine says to do today, the program phase, and this week so far.
 struct TodayView: View {
     @ObservedObject private var log = WorkoutLog.shared
+    @State private var showsReminders = false
     private let program = Program.standard
 
     var body: some View {
@@ -24,6 +25,11 @@ struct TodayView: View {
                 }
             }
             .navigationTitle("Today")
+            .toolbar {
+                Button { showsReminders = true } label: { Image(systemName: "bell") }
+                    .accessibilityLabel("Reminders")
+            }
+            .sheet(isPresented: $showsReminders) { ReminderSettingsView() }
         }
     }
 

@@ -3,10 +3,12 @@ import SwiftUI
 @main
 struct MyFitnessApp: App {
     @StateObject private var router = AppRouter.shared
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         PhoneSession.shared.activate()
         AppRouter.shared.activate()
+        ReminderScheduler.shared.activate()
     }
 
     var body: some Scene {
@@ -22,6 +24,10 @@ struct MyFitnessApp: App {
             // A video the watch asked for: open it and start it.
             .sheet(item: $router.requested) { timeline in
                 NavigationStack { WorkoutDetailView(timeline: timeline, startsAtOnce: true) }
+            }
+            // Keep two weeks of reminders ahead, whenever the app comes back.
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { ReminderScheduler.shared.reschedule() }
             }
         }
     }
