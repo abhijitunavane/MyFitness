@@ -404,8 +404,8 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = MyFitness;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "MyFitness reads your heart rate and active calories during a workout to show them live.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "MyFitness saves your workouts, with each exercise, to the Health app.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "MyFitness reads your heart rate and active calories during a workout, and your weight and waist measurements for the Progress tab.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "MyFitness saves your workouts, with each exercise, and the weight and waist measurements you log to the Health app.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -439,8 +439,8 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = MyFitness;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "MyFitness reads your heart rate and active calories during a workout to show them live.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "MyFitness saves your workouts, with each exercise, to the Health app.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "MyFitness reads your heart rate and active calories during a workout, and your weight and waist measurements for the Progress tab.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "MyFitness saves your workouts, with each exercise, and the weight and waist measurements you log to the Health app.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

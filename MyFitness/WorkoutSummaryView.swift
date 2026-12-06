@@ -33,6 +33,12 @@ struct WorkoutSummaryView: View {
             } footer: {
                 if record.activeEnergy == nil { Text("Calories and heart rate come from the watch.") }
             }
+            let records = Insights.newRecords(for: withChosenWeight(record), history: log.records)
+            if !records.isEmpty {
+                Section {
+                    Label(recordText(records), systemImage: "trophy.fill").foregroundStyle(Theme.work)
+                }
+            }
             if usesDumbbells {
                 Section("Dumbbells") {
                     let value = kg ?? suggestedKg(record)
@@ -53,6 +59,20 @@ struct WorkoutSummaryView: View {
                 }
             }
         }
+    }
+
+    /// The workout with the weight on the stepper, so a heavier one shows as a record before Done.
+    private func withChosenWeight(_ record: WorkoutRecord) -> WorkoutRecord {
+        var r = record
+        if usesDumbbells { r.dumbbellKg = kg ?? suggestedKg(record) }
+        return r
+    }
+
+    private func recordText(_ kinds: Set<Insights.RecordKind>) -> String {
+        let names = [(Insights.RecordKind.mostCalories, "most calories"), (.longest, "longest workout"),
+                     (.mostExercises, "most exercises"), (.heaviest, "heaviest dumbbells")]
+            .filter { kinds.contains($0.0) }.map(\.1)
+        return "New record: " + ListFormatter.localizedString(byJoining: names)
     }
 
     /// The weight already logged for this workout (from the watch), else the last one used for the video,
