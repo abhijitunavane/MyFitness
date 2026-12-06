@@ -18,6 +18,7 @@ struct MyFitnessApp: App {
                 CalendarScreen().tabItem { Label("Calendar", systemImage: "calendar") }
                 ProgressScreen().tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }
                 LibraryView().tabItem { Label("Library", systemImage: "play.rectangle.on.rectangle") }
+                SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }
             }
             .tint(Theme.work)
             .preferredColorScheme(.dark)

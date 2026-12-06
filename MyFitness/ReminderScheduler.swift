@@ -74,26 +74,35 @@ final class ReminderScheduler: ObservableObject {
 }
 
 /// Today's reminder settings: on or off, and the time.
+/// The reminders sheet (from Today's bell).
 struct ReminderSettingsView: View {
-    @ObservedObject private var scheduler = ReminderScheduler.shared
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    Toggle("Workout reminders", isOn: $scheduler.isEnabled)
-                    if scheduler.isEnabled {
-                        DatePicker("Time", selection: timeBinding, displayedComponents: .hourAndMinute)
-                    }
-                } footer: {
-                    Text("A reminder on each planned day (not Sundays), naming the workout and the suggested weight. No reminder on a day you've already trained.")
-                }
-            }
-            .navigationTitle("Reminders")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            ReminderSettingsForm()
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
+    }
+}
+
+/// Reminder on/off and time; also pushed from Settings.
+struct ReminderSettingsForm: View {
+    @ObservedObject private var scheduler = ReminderScheduler.shared
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Workout reminders", isOn: $scheduler.isEnabled)
+                if scheduler.isEnabled {
+                    DatePicker("Time", selection: timeBinding, displayedComponents: .hourAndMinute)
+                }
+            } footer: {
+                Text("A reminder on each planned day (not rest days), naming the workout and the suggested weight. No reminder on a day you've already trained.")
+            }
+        }
+        .navigationTitle("Reminders")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private var timeBinding: Binding<Date> {

@@ -22,6 +22,7 @@ final class SkipStore: ObservableObject {
 
     func add(_ exercise: Int, videoID: String) { update(videoID) { $0.insert(exercise) } }
     func restore(_ exercise: Int, videoID: String) { update(videoID) { $0.remove(exercise) } }
+    func clear(_ videoID: String) { update(videoID) { $0.removeAll() } }
 
     /// Every video with at least one skipped exercise.
     var all: SkipLists {

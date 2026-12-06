@@ -140,6 +140,20 @@ struct WorkoutStoreTests {
         #expect(count == 3)
     }
 
+    @Test func changingTheExercisesClearsTheirAlwaysSkipList() {
+        let skips = SkipStore(defaults: UserDefaults(suiteName: "skips-\(UUID().uuidString)")!)
+        let store = WorkoutStore(directory: tempDir(), bundle: testBundle, skips: skips)
+        let old = custom()
+        store.save(old)
+        skips.add(2, videoID: old.videoID)
+        store.save(custom(title: "Renamed only"), replacing: old)       // same exercises: list kept
+        #expect(skips.skipped(old.videoID) == [2])
+        let changed = WorkoutTimeline(videoID: old.videoID, title: "T", videoLength: 300, usesDumbbells: false,
+                                      segments: [Segment(kind: .work, name: "Lunges", block: "W", exerciseNumber: 0, start: 0, duration: 30)])
+        store.save(changed, replacing: old)
+        #expect(skips.skipped(old.videoID).isEmpty)
+    }
+
     @Test func theWatchCopyMirrorsThePhone() {
         let phone = makeStore(tempDir())
         phone.save(custom())

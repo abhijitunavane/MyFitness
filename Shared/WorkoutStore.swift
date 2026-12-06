@@ -7,7 +7,8 @@ import Foundation
 final class WorkoutStore: ObservableObject {
     static let shared = WorkoutStore(
         directory: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Workouts", isDirectory: true))
+            .appendingPathComponent("Workouts", isDirectory: true),
+        skips: .shared)
 
     private struct Saved: Codable {
         var custom: [WorkoutTimeline] = []      // imported workouts and edited built-ins, in the order added
@@ -20,9 +21,13 @@ final class WorkoutStore: ObservableObject {
 
     private let file: URL
     private let bundle: Bundle
+    private let skips: SkipStore?
     private var saved: Saved
 
-    init(directory: URL, bundle: Bundle = .main) {
+    /// `skips`: the always-skip lists to clear when a workout's exercises change (nil on the watch,
+    /// whose lists come from the phone).
+    init(directory: URL, bundle: Bundle = .main, skips: SkipStore? = nil) {
+        self.skips = skips
         self.file = directory.appendingPathComponent("workouts.json")
         self.bundle = bundle
         if let data = try? Data(contentsOf: file), let s = try? JSONDecoder().decode(Saved.self, from: data) {
@@ -51,6 +56,16 @@ final class WorkoutStore: ObservableObject {
                 $0.custom.append(timeline)
             }
             $0.hidden.removeAll { $0 == timeline.videoID }
+        }
+    }
+
+    /// Saves an edit. "Always skip" remembers exercises by number, so if the exercises changed
+    /// the video's list no longer fits and is cleared.
+    func save(_ timeline: WorkoutTimeline, replacing old: WorkoutTimeline?) {
+        save(timeline)
+        if let old, old.segments.filter({ $0.kind == .work }).map(\.name)
+            != timeline.segments.filter({ $0.kind == .work }).map(\.name) {
+            skips?.clear(timeline.videoID)
         }
     }
 

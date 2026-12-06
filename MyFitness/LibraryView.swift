@@ -5,6 +5,7 @@ import SwiftUI
 struct LibraryView: View {
     @ObservedObject private var store = WorkoutStore.shared
     @State private var deleting: WorkoutTimeline?
+    @State private var importing = false
 
     var body: some View {
         NavigationStack {
@@ -13,7 +14,7 @@ struct LibraryView: View {
                     ForEach(store.all) { t in
                         NavigationLink { WorkoutDetailView(timeline: t) } label: { VideoRow(timeline: t) }
                             .swipeActions {
-                                Button("Delete", role: .destructive) { deleting = t }
+                                Button("Delete", role: .destructive) { deleting = t }.tint(.red)
                             }
                     }
                 } footer: {
@@ -28,6 +29,12 @@ struct LibraryView: View {
                 }
             }
             .navigationTitle("Library")
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { importing = true } label: { Label("Add a workout", systemImage: "plus") }
+                }
+            }
+            .sheet(isPresented: $importing) { ImportView() }
             .confirmationDialog(deleting.map { "Delete \($0.title)?" } ?? "",
                                 isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                                 titleVisibility: .visible, presenting: deleting) { t in
@@ -55,15 +62,25 @@ private struct VideoRow: View {
 
 /// One video: start it, see its exercises, manage what's always skipped.
 struct WorkoutDetailView: View {
-    let timeline: WorkoutTimeline
+    private let saved: WorkoutTimeline
     /// Opens the player straight away (the watch asked for this video).
     var startsAtOnce = false
+
+    init(timeline: WorkoutTimeline, startsAtOnce: Bool = false) {
+        self.saved = timeline
+        self.startsAtOnce = startsAtOnce
+    }
+
+    /// The latest version, so an edit shows at once.
+    private var timeline: WorkoutTimeline { store.timeline(saved.videoID) ?? saved }
     @ObservedObject private var skips = SkipStore.shared
+    @ObservedObject private var store = WorkoutStore.shared
     @ObservedObject private var log = WorkoutLog.shared
     @State private var playing = false
     @State private var finished: WorkoutRecord?
     @State private var summary: WorkoutRecord?
     @State private var autoStarted = false
+    @State private var editing = false
 
     var body: some View {
         let skipped = skips.skipped(timeline.videoID)
@@ -103,6 +120,18 @@ struct WorkoutDetailView: View {
             }
         }
         .navigationTitle(timeline.title)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) { Button("Edit") { editing = true } }
+        }
+        .sheet(isPresented: $editing) {
+            NavigationStack {
+                TimelineEditorView(draft: TimelineDraft(timeline)) { t in
+                    WorkoutStore.shared.save(t, replacing: timeline)
+                    editing = false
+                }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { editing = false } } }
+            }
+        }
         .onAppear {
             // Once: onAppear runs again when the player closes.
             if startsAtOnce, !autoStarted { autoStarted = true; playing = true }

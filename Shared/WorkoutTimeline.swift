@@ -212,3 +212,18 @@ extension Double {
         return String(format: "%d:%02d", s / 60, s % 60)
     }
 }
+
+extension Double {
+    /// "1:05" -> 65, "1:02:03" -> 3723, "45" -> 45. Nil for anything else.
+    init?(clock text: String) {
+        let parts = text.trimmingCharacters(in: .whitespaces).split(separator: ":", omittingEmptySubsequences: false)
+        guard (1...3).contains(parts.count) else { return nil }
+        var total = 0
+        for (i, part) in parts.enumerated() {
+            guard !part.isEmpty, part.allSatisfy(\.isASCII), part.allSatisfy(\.isNumber), let n = Int(part) else { return nil }
+            if i > 0, n >= 60 { return nil }
+            total = total * 60 + n
+        }
+        self = Double(total)
+    }
+}

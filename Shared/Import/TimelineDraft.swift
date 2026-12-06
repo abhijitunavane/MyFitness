@@ -1,0 +1,147 @@
+import Foundation
+
+/// One exercise being edited before a workout is saved.
+struct DraftItem: Identifiable, Hashable {
+    var id = UUID()
+    var name: String
+    var start: Double
+    var duration: Double
+    var block: String
+
+    init(name: String, start: Double, duration: Double, block: String = "Workout") {
+        self.name = name
+        self.start = start
+        self.duration = duration
+        self.block = block
+    }
+
+    var end: Double { start + duration }
+}
+
+/// A workout being imported or edited. Only exercises are listed; the rests are the gaps.
+struct TimelineDraft: Hashable {
+    enum Problem: Hashable {
+        case noExercises
+        case unnamed(Int)       // 1-based, in time order
+        case tooShort(Int)
+        case pastTheEnd(Int)
+        case overlaps(Int)      // starts before the exercise before it ends
+
+        var message: String {
+            switch self {
+            case .noExercises: "Add at least one exercise."
+            case .unnamed(let n): "Exercise \(n) needs a name."
+            case .tooShort(let n): "Exercise \(n) needs a length."
+            case .pastTheEnd(let n): "Exercise \(n) runs past the end of the video."
+            case .overlaps(let n): "Exercise \(n) starts before the one before it ends."
+            }
+        }
+    }
+
+    var videoID: String
+    var title: String
+    var videoLength: Double
+    var usesDumbbells: Bool
+    var items: [DraftItem]
+
+    init(videoID: String, title: String, videoLength: Double, usesDumbbells: Bool, items: [DraftItem]) {
+        self.videoID = videoID
+        self.title = title
+        self.videoLength = videoLength
+        self.usesDumbbells = usesDumbbells
+        self.items = items
+    }
+
+    /// For editing a saved workout.
+    init(_ timeline: WorkoutTimeline) {
+        self.init(videoID: timeline.videoID, title: timeline.title, videoLength: timeline.videoLength,
+                  usesDumbbells: timeline.usesDumbbells,
+                  items: timeline.segments.filter { $0.kind == .work }.map {
+                      DraftItem(name: $0.name, start: $0.start, duration: $0.duration, block: $0.block)
+                  })
+    }
+
+    var sortedItems: [DraftItem] { items.sorted { $0.start < $1.start } }
+
+    var problems: [Problem] {
+        let sorted = sortedItems
+        guard !sorted.isEmpty else { return [.noExercises] }
+        var result: [Problem] = []
+        for (i, item) in sorted.enumerated() {
+            let n = i + 1
+            if item.name.trimmingCharacters(in: .whitespaces).isEmpty { result.append(.unnamed(n)) }
+            if item.duration <= 0 { result.append(.tooShort(n)) }
+            if videoLength > 0, item.end > videoLength + 0.5 { result.append(.pastTheEnd(n)) }
+            if i > 0, item.start < sorted[i - 1].end - 0.01 { result.append(.overlaps(n)) }
+        }
+        return result
+    }
+
+    /// The workout to save, or nil while there are problems.
+    var timeline: WorkoutTimeline? {
+        guard problems.isEmpty else { return nil }
+        let name = title.trimmingCharacters(in: .whitespaces)
+        return WorkoutTimeline(
+            videoID: videoID, title: name.isEmpty ? "Video workout" : name, videoLength: videoLength,
+            usesDumbbells: usesDumbbells,
+            segments: sortedItems.map {
+                Segment(kind: .work, name: $0.name.trimmingCharacters(in: .whitespaces), block: $0.block,
+                        exerciseNumber: 0, start: $0.start, duration: $0.duration)
+            })
+    }
+
+    /// Lays out `count` exercises of `work` seconds with `rest` between, from `firstStart`.
+    /// Names already typed are kept, in order; nothing goes past the end of the video.
+    mutating func fillPattern(firstStart: Double, work: Double, rest: Double, count: Int) {
+        let old = sortedItems
+        var result: [DraftItem] = []
+        for i in 0..<max(count, 0) {
+            let start = firstStart + Double(i) * (work + rest)
+            if videoLength > 0, start + work > videoLength { break }
+            result.append(DraftItem(name: i < old.count ? old[i].name : "Exercise \(i + 1)",
+                                    start: start, duration: work,
+                                    block: i < old.count ? old[i].block : "Workout"))
+        }
+        items = result
+    }
+}
+
+/// Tap-along: while the video plays, the user taps Exercise when one starts and Rest when it
+/// stops. Each exercise runs from its tap to the next tap.
+struct TapAlongRecorder {
+    enum Kind { case work, rest }
+    private struct Tap {
+        let kind: Kind
+        let time: Double
+        let name: String?
+    }
+    private var taps: [Tap] = []
+
+    var isEmpty: Bool { taps.isEmpty }
+    /// True while an exercise is open (the last useful tap was Exercise).
+    var inExercise: Bool { taps.last?.kind == .work }
+
+    /// A tap earlier than ones already made (the video was scrubbed back) re-records from there.
+    mutating func tap(_ kind: Kind, at time: Double, name: String? = nil) {
+        taps.removeAll { $0.time >= time }
+        taps.append(Tap(kind: kind, time: time, name: name?.isEmpty == true ? nil : name))
+    }
+
+    mutating func undo() { if !taps.isEmpty { taps.removeLast() } }
+
+    func items(endingAt end: Double) -> [DraftItem] {
+        var result: [DraftItem] = []
+        var open: Tap?
+        func close(at time: Double) {
+            guard let o = open, time > o.time else { return }
+            result.append(DraftItem(name: o.name ?? "Exercise \(result.count + 1)", start: o.time, duration: time - o.time))
+            open = nil
+        }
+        for tap in taps {
+            close(at: tap.time)
+            if tap.kind == .work { open = tap }
+        }
+        close(at: end)
+        return result
+    }
+}
