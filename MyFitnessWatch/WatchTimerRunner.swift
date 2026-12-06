@@ -11,7 +11,7 @@ final class WatchTimerRunner: ObservableObject {
 
     func start(_ timeline: WorkoutTimeline) {
         guard workout == nil else { return }
-        let w = TimerWorkout(timeline: timeline, now: Date())
+        let w = TimerWorkout(timeline: timeline, now: Date(), skipping: SkipStore.shared.skipped(timeline.videoID))
         workout = w
         self.timeline = timeline
         ticker = Task { [weak self] in

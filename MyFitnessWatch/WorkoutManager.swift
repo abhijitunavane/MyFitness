@@ -43,6 +43,8 @@ final class WorkoutManager: NSObject, ObservableObject {
     private var isStarting = false
     /// Set between `end()` and HealthKit confirming the save, so ending happens once.
     private var isEnding = false
+    /// So a workout watchOS ended by itself isn't restarted by the phone's next snapshot.
+    private var ended = EndedWorkouts()
 
     var isRunning: Bool { session != nil }
     var isWalk: Bool { if case .walk = activity { return true } else { return false } }
@@ -57,7 +59,7 @@ final class WorkoutManager: NSObject, ObservableObject {
         self.snapshot = snapshot
         if let snapshot, snapshot.workoutID != WorkoutSnapshot.unidentified { workoutID = snapshot.workoutID }
         if timeline != nil { self.timeline = timeline }
-        if snapshot != nil, !isRunning { Task { await start(activity) } }
+        if let snapshot, !isRunning, ended.allowsStart(snapshot.workoutID) { Task { await start(activity) } }
         if snapshot == nil, isRunning { end() }
         update(now: Date())
     }
@@ -163,6 +165,7 @@ final class WorkoutManager: NSObject, ObservableObject {
             log.error("Couldn't save workout: \(error.localizedDescription, privacy: .public)")
         }
         if self.session === session {
+            ended.markEnded(workoutID)
             self.session = nil
             self.builder = nil
             isEnding = false

@@ -5,8 +5,8 @@ Gaps found after steps 1–7 (4 Dec 2026). Tick them off as they're fixed.
 ## Behaviour
 - [x] **Phone app in the background:** tested 6 Dec 2026 on the real devices: the video and the watch
       both stop, which is fine.
-- [ ] **watchOS ends the workout session itself** (rare): the next snapshot from the phone starts a
-      second workout. Fix: remember that this workout ID was ended and don't restart it.
+- [x] **watchOS ends the workout session itself** (rare): fixed 6 Dec 2026, the watch remembers ended
+      workout IDs (`EndedWorkouts`) and doesn't restart them.
 
 ## Decide
 - [ ] Program start date: `Program.standard` assumes Monday 30 Nov 2026, so Mon–Thu of this week
@@ -14,8 +14,8 @@ Gaps found after steps 1–7 (4 Dec 2026). Tick them off as they're fixed.
 
 - [ ] A video opened on the phone while a walk or watch timer runs: the watch keeps its own workout
       and ignores the phone's (by design). Decide whether it should offer to switch.
-- [ ] Timer workouts on the watch don't use the "always skip" list (it lives on the phone).
-      Sync it to the watch via the application context if wanted.
+- [x] Timer workouts on the watch follow the "always skip" list: the phone sends every list in the
+      application context (`SkipLists`), fixed 6 Dec 2026.
 
 ## Check on real devices (the simulator can't show these)
 - [ ] Digital Crown → Back: does one deliberate turn trigger once? Tune `CrownBackDetector(threshold:)`

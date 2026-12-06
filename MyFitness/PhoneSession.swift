@@ -15,11 +15,25 @@ final class PhoneSession: NSObject {
     var onMetrics: ((LiveMetrics) -> Void)?
     private let healthStore = HKHealthStore()
     private var lastSent: WorkoutSnapshot?
+    /// The last snapshot or "ended" message, kept so the skip lists can be re-sent alongside it.
+    private var contextBase: [String: Any] = [:]
 
     func activate() {
         guard WCSession.isSupported() else { return }
         WCSession.default.delegate = self
         WCSession.default.activate()
+        SkipStore.shared.onChange = { [weak self] in self?.syncSkipLists() }
+    }
+
+    /// Puts the current "always skip" lists in the application context, so the watch's timer
+    /// workouts skip the same exercises even when the phone isn't around.
+    func syncSkipLists() {
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
+        do { try session.updateApplicationContext(SkipStore.shared.all.merged(into: contextBase)) } catch {
+            log.error("updateApplicationContext (skip lists) failed: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     /// Called often (every tick); only sends what `SnapshotThrottle` lets through.
@@ -56,7 +70,8 @@ final class PhoneSession: NSObject {
         guard WCSession.isSupported() else { return false }
         let session = WCSession.default
         guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return false }
-        do { try session.updateApplicationContext(message) } catch {
+        contextBase = message
+        do { try session.updateApplicationContext(SkipStore.shared.all.merged(into: message)) } catch {
             log.error("updateApplicationContext failed: \(error.localizedDescription, privacy: .public)")
         }
         if session.isReachable {
@@ -71,6 +86,7 @@ final class PhoneSession: NSObject {
 extension PhoneSession: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
         if let error { log.error("WCSession activation failed: \(error.localizedDescription, privacy: .public)") }
+        Task { @MainActor in self.syncSkipLists() }
     }
 
     nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}

@@ -8,34 +8,43 @@ final class TimerWorkout {
     let timeline: WorkoutTimeline
     let workoutID = UUID()
     let startedAt: Date
+    /// Exercises marked "always skip" on the phone for this video.
+    let skipping: Set<Int>
     private let clock = PlaybackClock()
 
-    init(timeline: WorkoutTimeline, now: Date) {
+    init(timeline: WorkoutTimeline, now: Date, skipping: Set<Int> = []) {
         self.timeline = timeline
+        self.skipping = skipping
         startedAt = now
         clock.videoFailed(now: now)      // no video: count by itself
     }
 
     func snapshot(at now: Date) -> WorkoutSnapshot {
-        clock.tick(now: now)
+        tick(now: now)
         return WorkoutSnapshot(videoID: timeline.videoID, time: clock.time, isPlaying: clock.isPlaying,
-                               sentAt: now, workoutID: workoutID)
+                               sentAt: now, workoutID: workoutID, skipped: skipping.sorted())
     }
 
-    /// Skip, Back and Pause; Always skip isn't offered without the phone's skip list.
+    /// Skip, Back and Pause; marking "always skip" needs the phone, so it isn't offered here.
     func apply(_ command: WatchCommand, now: Date) {
-        clock.tick(now: now)
+        tick(now: now)
         if command == .togglePlay {
             // With this `now`, not the wall clock's (keeps it testable and exact).
             clock.isPlaying ? clock.pause(now: now) : clock.play(now: now)
         } else {
-            clock.apply(command, timeline: timeline)
+            clock.apply(command, timeline: timeline, skipping: skipping)
         }
     }
 
     func isFinished(at now: Date) -> Bool {
-        clock.tick(now: now)
+        tick(now: now)
         return clock.time >= (timeline.segments.last?.end ?? timeline.videoLength)
+    }
+
+    /// Advances the clock, jumping past an exercise on the skip list as soon as it starts.
+    private func tick(now: Date) {
+        clock.tick(now: now)
+        if let target = timeline.autoSkipTarget(at: clock.time, skipping: skipping) { clock.seek(to: target) }
     }
 }
 

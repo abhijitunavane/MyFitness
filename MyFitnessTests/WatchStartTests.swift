@@ -78,3 +78,82 @@ struct OpenVideoRequestTests {
         #expect(WatchCommand(message: OpenVideoRequest(videoID: "x").message) == nil)
     }
 }
+
+@Suite("A workout that has ended isn't started again")
+struct EndedWorkoutsTests {
+    @Test func anEndedWorkoutCantStartAgain() {
+        var ended = EndedWorkouts()
+        let id = UUID()
+        #expect(ended.allowsStart(id))
+        ended.markEnded(id)
+        #expect(!ended.allowsStart(id))
+        #expect(ended.allowsStart(UUID()))
+    }
+
+    @Test func unidentifiedWorkoutsAreNeverBlocked() {
+        var ended = EndedWorkouts()
+        ended.markEnded(WorkoutSnapshot.unidentified)
+        #expect(ended.allowsStart(WorkoutSnapshot.unidentified))
+    }
+
+    @Test func remembersOnlyTheRecentOnes() {
+        var ended = EndedWorkouts()
+        let first = UUID()
+        ended.markEnded(first)
+        for _ in 0..<EndedWorkouts.capacity { ended.markEnded(UUID()) }
+        #expect(ended.allowsStart(first))
+    }
+}
+
+@Suite("Always-skip lists reach the watch")
+struct SkipListsSyncTests {
+    @Test func roundTripsThroughAMessage() throws {
+        let lists = SkipLists(["WxAkMuXERBE": [4, 2], "cbKkB3POqaY": []])
+        let back = try #require(SkipLists(message: lists.message))
+        #expect(back == lists)
+        #expect(back.lists["WxAkMuXERBE"] == [2, 4])
+    }
+
+    @Test func travelsAlongsideASnapshotInTheSameContext() throws {
+        let snapshot = WorkoutSnapshot(videoID: "x", time: 3, isPlaying: true, sentAt: t0)
+        let context = SkipLists(["x": [1]]).merged(into: snapshot.message)
+        #expect(WorkoutSnapshot(message: context) == snapshot)
+        #expect(SkipLists(message: context)?.lists["x"] == [1])
+        #expect(SkipLists(message: snapshot.message) == nil)
+    }
+
+    @Test func storeCanBeReplacedWholesale() {
+        let defaults = UserDefaults(suiteName: "skip-sync-\(UUID())")!
+        let store = SkipStore(defaults: defaults)
+        store.add(9, videoID: "old")
+        store.replaceAll(with: SkipLists(["x": [1, 3]]))
+        #expect(store.skipped("x") == [1, 3])
+        #expect(store.skipped("old").isEmpty)
+        #expect(store.all == SkipLists(["x": [1, 3]]))
+    }
+}
+
+@Suite("Timer workouts follow the always-skip list")
+@MainActor
+struct TimerAlwaysSkipTests {
+    // cbKkB3POqaY round 1: exercise n starts at 15 + (n-1)*50.
+    private func start(_ n: Int) -> Double { 15 + Double(n - 1) * 50 }
+
+    @Test func snapshotsCarryTheSkipList() throws {
+        let w = TimerWorkout(timeline: try bodyweight(), now: t0, skipping: [2])
+        #expect(w.snapshot(at: at(1)).skipped == [2])
+    }
+
+    @Test func entersASkippedExerciseAndJumpsPastIt() throws {
+        let w = TimerWorkout(timeline: try bodyweight(), now: t0, skipping: [2])
+        let s = w.snapshot(at: at(start(2) + 0.5))
+        #expect(abs(s.time - start(3)) < 0.001)
+    }
+
+    @Test func skipStepsOverSkippedExercises() throws {
+        let w = TimerWorkout(timeline: try bodyweight(), now: t0, skipping: [2])
+        _ = w.snapshot(at: at(start(1) + 5))
+        w.apply(.skip, now: at(start(1) + 5))
+        #expect(abs(w.snapshot(at: at(start(1) + 5)).time - start(3)) < 0.001)
+    }
+}

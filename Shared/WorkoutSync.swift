@@ -110,3 +110,45 @@ extension PlaybackClock {
         }
     }
 }
+
+/// Workouts the watch has already ended. If watchOS ends a workout on its own, the phone keeps
+/// sending snapshots with the same ID; without this they'd start a second workout.
+struct EndedWorkouts {
+    static let capacity = 20
+    private var ids: [UUID] = []
+
+    mutating func markEnded(_ id: UUID) {
+        guard id != WorkoutSnapshot.unidentified, !ids.contains(id) else { return }
+        ids.append(id)
+        if ids.count > Self.capacity { ids.removeFirst(ids.count - Self.capacity) }
+    }
+
+    func allowsStart(_ id: UUID) -> Bool {
+        id == WorkoutSnapshot.unidentified || !ids.contains(id)
+    }
+}
+
+/// Every video's "always skip" list, sent from the phone so the watch's timer workouts skip the same
+/// exercises. It rides in the application context next to whatever else is there.
+struct SkipLists: Equatable {
+    /// Sorted exercise numbers per video.
+    let lists: [String: [Int]]
+
+    init(_ lists: [String: [Int]]) {
+        self.lists = lists.mapValues { $0.sorted() }
+    }
+
+    private static let key = "skipLists"
+
+    var message: [String: Any] { [Self.key: lists] }
+
+    /// `context` with these lists added (replacing any older ones).
+    func merged(into context: [String: Any]) -> [String: Any] {
+        context.merging(message) { _, new in new }
+    }
+
+    init?(message: [String: Any]) {
+        guard let raw = message[Self.key] as? [String: [Int]] else { return nil }
+        self.init(raw)
+    }
+}

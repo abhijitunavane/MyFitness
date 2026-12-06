@@ -86,6 +86,12 @@ final class WatchSession: NSObject, ObservableObject {
         }
     }
 
+    /// The phone's "always skip" lists, for timer workouts on the watch.
+    nonisolated fileprivate static func receiveSkipLists(_ context: [String: Any]) {
+        guard let lists = SkipLists(message: context) else { return }
+        Task { @MainActor in SkipStore.shared.replaceAll(with: lists) }
+    }
+
     nonisolated fileprivate static func update(from message: [String: Any]) -> Update? {
         if WorkoutEnded.matches(message) { return .ended }
         return WorkoutSnapshot(message: message).map(Update.snapshot)
@@ -96,7 +102,9 @@ extension WatchSession: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
         if let error { log.error("WCSession activation failed: \(error.localizedDescription, privacy: .public)") }
         // Whatever the phone last sent while this app wasn't running, unless it was left behind long ago.
-        var update = Self.update(from: session.receivedApplicationContext)
+        let context = session.receivedApplicationContext
+        Self.receiveSkipLists(context)
+        var update = Self.update(from: context)
         if case .snapshot(let s) = update, s.isStale(at: Date()) { update = nil }
         let reachable = session.isReachable
         Task { @MainActor in
@@ -121,6 +129,7 @@ extension WatchSession: WCSessionDelegate {
     }
 
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) {
+        Self.receiveSkipLists(context)
         guard let update = Self.update(from: context) else { return }
         Task { @MainActor in self.apply(update) }
     }
