@@ -31,6 +31,16 @@ Gaps found after steps 1–7 (4 Dec 2026). Tick them off as they're fixed.
       app was closed. In the simulator only the live-message copy arrived.
 - [ ] Read a saved workout back from Health and confirm each exercise is a named segment.
 
+## v2 routine (built 6 Dec 2026)
+- [x] Weekly plan as the default (Today tab), streaks where Sundays don't break the streak.
+- [x] Reminders: bell on Today; one per planned day at 7:00 by default, two weeks ahead.
+- [x] Watch-face complication / Smart Stack widget: today's workout, weight and length.
+- [x] Siri: "Start today's workout in MyFitness", "What's my workout today in MyFitness".
+- [ ] Try the Siri phrases and add the complication to a face on the real devices.
+- [ ] The complication doesn't show whether today is already done (needs an App Group shared with the
+      watch app; check it works on the free account first).
+- [ ] Reminders are planned 14 days ahead; they stop if the app isn't opened for two weeks.
+
 ## Housekeeping
 - [ ] Push `scaffold-v1` and open a PR (nothing is pushed yet).
 - [ ] Decide whether `.claude/` (the code-reviewer skill) belongs in the repo.
