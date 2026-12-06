@@ -37,7 +37,7 @@ extension PlannedWorkout {
     var detail: String {
         switch self {
         case .video(let id):
-            guard let t = WorkoutTimeline.bundled(id) else { return "" }
+            guard let t = WorkoutTimeline.find(id) else { return "" }
             return "\(Int((t.videoLength / 60).rounded())) min\(t.usesDumbbells ? " · dumbbells" : "")"
         case .briskWalk: return "45–60 min · start it on your watch"
         case .easyWalkOrRest: return "Rest days don't break your week"

@@ -37,7 +37,7 @@ struct TodayView: View {
         VStack(alignment: .leading, spacing: 8) {
             Label(plan.title, systemImage: plan.icon).font(.title3.bold()).foregroundStyle(Theme.work)
             Text(plan.detail).foregroundStyle(.secondary)
-            if case .video(let id) = plan, let timeline = WorkoutTimeline.bundled(id) {
+            if case .video(let id) = plan, let timeline = WorkoutTimeline.find(id) {
                 if timeline.usesDumbbells {
                     Text("Suggested: \(DumbbellWeight.text(program.suggestedKg(on: today)))")
                         .font(.subheadline)

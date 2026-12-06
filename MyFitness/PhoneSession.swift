@@ -15,25 +15,31 @@ final class PhoneSession: NSObject {
     var onMetrics: ((LiveMetrics) -> Void)?
     private let healthStore = HKHealthStore()
     private var lastSent: WorkoutSnapshot?
-    /// The last snapshot or "ended" message, kept so the skip lists can be re-sent alongside it.
+    /// The last snapshot or "ended" message, kept so the shared lists can be re-sent alongside it.
     private var contextBase: [String: Any] = [:]
 
     func activate() {
         guard WCSession.isSupported() else { return }
         WCSession.default.delegate = self
         WCSession.default.activate()
-        SkipStore.shared.onChange = { [weak self] in self?.syncSkipLists() }
+        SkipStore.shared.onChange = { [weak self] in self?.syncSharedState() }
+        WorkoutStore.shared.onChange = { [weak self] in self?.syncSharedState() }
     }
 
-    /// Puts the current "always skip" lists in the application context, so the watch's timer
-    /// workouts skip the same exercises even when the phone isn't around.
-    func syncSkipLists() {
+    /// Puts the "always skip" lists and every workout in the application context, so the
+    /// watch can list imported videos and its timer workouts skip the same exercises even
+    /// when the phone isn't around.
+    func syncSharedState() {
         guard WCSession.isSupported() else { return }
         let session = WCSession.default
         guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
-        do { try session.updateApplicationContext(SkipStore.shared.all.merged(into: contextBase)) } catch {
-            log.error("updateApplicationContext (skip lists) failed: \(error.localizedDescription, privacy: .public)")
+        do { try session.updateApplicationContext(withSharedState(contextBase)) } catch {
+            log.error("updateApplicationContext (shared state) failed: \(error.localizedDescription, privacy: .public)")
         }
+    }
+
+    private func withSharedState(_ message: [String: Any]) -> [String: Any] {
+        TimelineSet(WorkoutStore.shared.all).merged(into: SkipStore.shared.all.merged(into: message))
     }
 
     /// Called often (every tick); only sends what `SnapshotThrottle` lets through.
@@ -71,7 +77,7 @@ final class PhoneSession: NSObject {
         let session = WCSession.default
         guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return false }
         contextBase = message
-        do { try session.updateApplicationContext(SkipStore.shared.all.merged(into: message)) } catch {
+        do { try session.updateApplicationContext(withSharedState(message)) } catch {
             log.error("updateApplicationContext failed: \(error.localizedDescription, privacy: .public)")
         }
         if session.isReachable {
@@ -86,7 +92,7 @@ final class PhoneSession: NSObject {
 extension PhoneSession: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
         if let error { log.error("WCSession activation failed: \(error.localizedDescription, privacy: .public)") }
-        Task { @MainActor in self.syncSkipLists() }
+        Task { @MainActor in self.syncSharedState() }
     }
 
     nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}

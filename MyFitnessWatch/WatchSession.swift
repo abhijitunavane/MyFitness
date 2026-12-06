@@ -81,15 +81,21 @@ final class WatchSession: NSObject, ObservableObject {
             timeline = nil
         case .snapshot(let s):
             guard s.supersedes(snapshot) else { return }
-            if timeline?.videoID != s.videoID { timeline = WorkoutTimeline.bundled(s.videoID) }
+            if timeline?.videoID != s.videoID { timeline = WorkoutTimeline.find(s.videoID) }
             snapshot = s
         }
     }
 
-    /// The phone's "always skip" lists, for timer workouts on the watch.
-    nonisolated fileprivate static func receiveSkipLists(_ context: [String: Any]) {
-        guard let lists = SkipLists(message: context) else { return }
-        Task { @MainActor in SkipStore.shared.replaceAll(with: lists) }
+    /// The phone's "always skip" lists and workouts, for the watch's list and timer workouts.
+    nonisolated fileprivate static func receiveSharedState(_ context: [String: Any]) {
+        let lists = SkipLists(message: context)
+        let timelines = TimelineSet(message: context)
+        Task { @MainActor in
+            if let lists, lists != SkipStore.shared.all { SkipStore.shared.replaceAll(with: lists) }
+            if let timelines, timelines.timelines != WorkoutStore.shared.all {
+                WorkoutStore.shared.replaceAll(with: timelines.timelines)
+            }
+        }
     }
 
     nonisolated fileprivate static func update(from message: [String: Any]) -> Update? {
@@ -103,7 +109,7 @@ extension WatchSession: WCSessionDelegate {
         if let error { log.error("WCSession activation failed: \(error.localizedDescription, privacy: .public)") }
         // Whatever the phone last sent while this app wasn't running, unless it was left behind long ago.
         let context = session.receivedApplicationContext
-        Self.receiveSkipLists(context)
+        Self.receiveSharedState(context)
         var update = Self.update(from: context)
         if case .snapshot(let s) = update, s.isStale(at: Date()) { update = nil }
         let reachable = session.isReachable
@@ -129,7 +135,7 @@ extension WatchSession: WCSessionDelegate {
     }
 
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) {
-        Self.receiveSkipLists(context)
+        Self.receiveSharedState(context)
         guard let update = Self.update(from: context) else { return }
         Task { @MainActor in self.apply(update) }
     }

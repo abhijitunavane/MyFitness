@@ -14,7 +14,7 @@ struct SummaryView: View {
         self.done = done
         let last = UserDefaults.standard.object(forKey: Self.key(record.videoID)) as? Double
         _kg = State(initialValue: record.dumbbellKg ?? last ?? 2)
-        usesDumbbells = record.videoID.flatMap { WorkoutTimeline.bundled($0) }?.usesDumbbells ?? false
+        usesDumbbells = record.videoID.flatMap { WorkoutTimeline.find($0) }?.usesDumbbells ?? false
     }
 
     var body: some View {

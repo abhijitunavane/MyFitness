@@ -42,7 +42,7 @@ enum Reminders {
         var parts: [String] = []
         switch plan {
         case .video(let id):
-            if WorkoutTimeline.bundled(id, bundle: bundle)?.usesDumbbells == true {
+            if WorkoutTimeline.find(id, bundle: bundle)?.usesDumbbells == true {
                 parts.append("Dumbbells: \(DumbbellWeight.text(program.suggestedKg(on: day))).")
             } else {
                 parts.append("Bodyweight, no equipment.")
@@ -65,7 +65,7 @@ extension Program {
         switch plan {
         case .video(let id):
             text = "Today is \(plan.title)."
-            if WorkoutTimeline.bundled(id, bundle: bundle)?.usesDumbbells == true {
+            if WorkoutTimeline.find(id, bundle: bundle)?.usesDumbbells == true {
                 text += " Use \(DumbbellWeight.text(suggestedKg(on: date))) dumbbells."
             }
         case .briskWalk: text = "Today is a brisk walk, 45 to 60 minutes. Start it on your watch."

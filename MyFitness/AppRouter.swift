@@ -25,7 +25,7 @@ final class AppRouter: NSObject, ObservableObject {
     }
 
     func open(_ request: OpenVideoRequest) {
-        guard let timeline = WorkoutTimeline.bundled(request.videoID) else { return }
+        guard let timeline = WorkoutTimeline.find(request.videoID) else { return }
         log.info("Opening \(request.videoID, privacy: .public), app state \(UIApplication.shared.applicationState.rawValue)")
         if UIApplication.shared.applicationState == .active {
             requested = timeline
@@ -47,14 +47,14 @@ extension AppRouter: UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             didReceive response: UNNotificationResponse) async {
         guard let id = response.notification.request.content.userInfo[Self.videoIDKey] as? String else { return }
-        await MainActor.run { self.requested = WorkoutTimeline.bundled(id) }
+        await MainActor.run { self.requested = WorkoutTimeline.find(id) }
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         // The app is in front after all: open the workout instead of showing a banner.
         guard let id = notification.request.content.userInfo[Self.videoIDKey] as? String else { return [.banner, .sound] }
-        await MainActor.run { self.requested = WorkoutTimeline.bundled(id) }
+        await MainActor.run { self.requested = WorkoutTimeline.find(id) }
         return []
     }
 }

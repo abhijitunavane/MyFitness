@@ -15,7 +15,7 @@ enum PlannedWorkout: Hashable, Sendable, CaseIterable {
 
     var title: String {
         switch self {
-        case .video(let id): return WorkoutTimeline.bundled(id)?.title ?? "Video workout"
+        case .video(let id): return WorkoutTimeline.find(id)?.title ?? "Video workout"
         case .briskWalk: return "Brisk walk"
         case .easyWalkOrRest: return "Easy walk + stretch, or rest"
         }
@@ -222,7 +222,7 @@ extension Program {
     func complicationDetail(on date: Date, bundle: Bundle = .main) -> String {
         switch plan(on: date) {
         case .video(let id):
-            guard let t = WorkoutTimeline.bundled(id, bundle: bundle) else { return "" }
+            guard let t = WorkoutTimeline.find(id, bundle: bundle) else { return "" }
             let minutes = "\(Int((t.videoLength / 60).rounded())) min"
             return t.usesDumbbells ? "\(DumbbellWeight.text(suggestedKg(on: date))) · \(minutes)" : minutes
         case .briskWalk: return "45–60 min"

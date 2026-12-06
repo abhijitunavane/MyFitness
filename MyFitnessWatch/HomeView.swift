@@ -7,7 +7,7 @@ struct HomeView: View {
     let startTimer: (WorkoutTimeline) -> Void
     let startWalk: (Bool) -> Void
     @State private var asked: String?
-    private let timelines = WorkoutTimeline.bundledIDs.compactMap { WorkoutTimeline.bundled($0) }
+    @ObservedObject private var store = WorkoutStore.shared
 
     var body: some View {
         let plan = Program.standard.plan(on: .now)
@@ -18,7 +18,7 @@ struct HomeView: View {
             } header: {
                 Text("Today")
             }
-            ForEach(timelines) { t in
+            ForEach(store.all) { t in
                 Section(t.title) {
                     Button {
                         openOnPhone(t.videoID)

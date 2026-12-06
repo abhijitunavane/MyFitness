@@ -19,13 +19,57 @@ struct WorkoutTimeline: Codable, Identifiable, Hashable {
     let firstExerciseStart: Double
     let usesDumbbells: Bool
     let blocks: [Block]
+    /// Set for imported or edited workouts whose timings don't follow a regular pattern.
+    /// When present it is used instead of `blocks`. Already normalised (see the init below).
+    var customSegments: [Segment]? = nil
 
     var id: String { videoID }
+
+    init(videoID: String, title: String, videoLength: Double, firstExerciseStart: Double,
+         usesDumbbells: Bool, blocks: [Block]) {
+        self.videoID = videoID
+        self.title = title
+        self.videoLength = videoLength
+        self.firstExerciseStart = firstExerciseStart
+        self.usesDumbbells = usesDumbbells
+        self.blocks = blocks
+    }
+
+    /// A workout with any timings. Exercises are sorted by start and numbered; the gaps between
+    /// them become rests (rests passed in only mark those gaps), and nothing trails the
+    /// last exercise. That keeps the segments back to back, which skip and back rely on.
+    init(videoID: String, title: String, videoLength: Double, usesDumbbells: Bool, segments: [Segment]) {
+        let works = segments.filter { $0.kind == .work && $0.duration > 0 }.sorted { $0.start < $1.start }
+        var result: [Segment] = []
+        for (i, w) in works.enumerated() {
+            let number = i + 1
+            if let prev = result.last, w.start > prev.end {
+                result.append(Segment(kind: .rest, name: "Rest", block: prev.block, exerciseNumber: number - 1,
+                                      start: prev.end, duration: w.start - prev.end))
+            }
+            // An exercise that overlaps the one before starts where that one ends.
+            let start = max(w.start, result.last?.end ?? w.start)
+            let duration = w.end - start
+            guard duration > 0 else { continue }
+            result.append(Segment(kind: .work, name: w.name, block: w.block, exerciseNumber: number,
+                                  start: start, duration: duration))
+        }
+        // Renumber in case an overlapped exercise was dropped.
+        var n = 0
+        result = result.map { s in
+            if s.kind == .work { n += 1 }
+            return Segment(kind: s.kind, name: s.name, block: s.block, exerciseNumber: n, start: s.start, duration: s.duration)
+        }
+        self.init(videoID: videoID, title: title, videoLength: videoLength,
+                  firstExerciseStart: result.first?.start ?? 0, usesDumbbells: usesDumbbells, blocks: [])
+        self.customSegments = result
+    }
 
     /// Every exercise and rest period, in video time.
     /// A rest follows every exercise except the very last one; the rest before a block
     /// also includes that block's `breakBefore`.
     var segments: [Segment] {
+        if let customSegments { return customSegments }
         var result: [Segment] = []
         var t = firstExerciseStart
         let total = exerciseCount
@@ -48,7 +92,10 @@ struct WorkoutTimeline: Codable, Identifiable, Hashable {
         return result
     }
 
-    var exerciseCount: Int { blocks.reduce(0) { $0 + $1.exercises.count } }
+    var exerciseCount: Int {
+        if let customSegments { return customSegments.filter { $0.kind == .work }.count }
+        return blocks.reduce(0) { $0 + $1.exercises.count }
+    }
 }
 
 struct Segment: Codable, Hashable {
@@ -142,6 +189,12 @@ extension WorkoutTimeline {
     }
 
     static let bundledIDs = ["cbKkB3POqaY", "WxAkMuXERBE"]
+
+    /// A workout by video: the saved (imported or edited) one, else the bundled one, so
+    /// history and the routine still have a name for a built-in that was deleted.
+    static func find(_ videoID: String, bundle: Bundle = .main) -> WorkoutTimeline? {
+        WorkoutStore.shared.timeline(videoID) ?? bundled(videoID, bundle: bundle)
+    }
 
     /// A YouTube video ID is exactly 11 characters of A–Z, a–z, 0–9, `-` and `_`.
     /// Checked before an ID goes into the player's HTML.

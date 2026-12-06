@@ -1,21 +1,42 @@
 import SwiftUI
 
-/// Library tab: the bundled video workouts, their exercises, and the "always skip" list.
-/// Swipe an exercise to always skip it; restore it from the "Always skipped" section.
+/// Library tab: every video workout, its exercises, and the "always skip" list.
+/// Swipe a workout to delete it; swipe an exercise to always skip it.
 struct LibraryView: View {
-    @ObservedObject private var skips = SkipStore.shared
-    private let timelines = WorkoutTimeline.bundledIDs.compactMap { WorkoutTimeline.bundled($0) }
+    @ObservedObject private var store = WorkoutStore.shared
+    @State private var deleting: WorkoutTimeline?
 
     var body: some View {
         NavigationStack {
             List {
-                ForEach(timelines) { t in
-                    Section {
+                Section {
+                    ForEach(store.all) { t in
                         NavigationLink { WorkoutDetailView(timeline: t) } label: { VideoRow(timeline: t) }
+                            .swipeActions {
+                                Button("Delete", role: .destructive) { deleting = t }
+                            }
+                    }
+                } footer: {
+                    if store.all.isEmpty { Text("No workouts. Restore the built-in ones below.") }
+                }
+                if store.hasHiddenOrEditedBuiltIns {
+                    Section {
+                        Button("Restore built-in workouts") { store.restoreBuiltIns() }
+                    } footer: {
+                        Text("Brings back the two growingannanas workouts as they shipped. Imported workouts stay.")
                     }
                 }
             }
             .navigationTitle("Library")
+            .confirmationDialog(deleting.map { "Delete \($0.title)?" } ?? "",
+                                isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                                titleVisibility: .visible, presenting: deleting) { t in
+                Button("Delete workout", role: .destructive) { store.delete(t.videoID) }
+            } message: { t in
+                Text(store.isBuiltIn(t.videoID)
+                     ? "You can bring it back with Restore built-in workouts. Past workouts stay in your history."
+                     : "Past workouts stay in your history.")
+            }
         }
     }
 }
@@ -54,9 +75,9 @@ struct WorkoutDetailView: View {
                 }
                 .foregroundStyle(Theme.work)
             }
-            ForEach(timeline.blocks, id: \.name) { block in
-                Section("\(block.name) · \(Int(block.work)) s on / \(Int(block.rest)) s off") {
-                    ForEach(works.filter { $0.block == block.name && !skipped.contains($0.exerciseNumber) }, id: \.start) { seg in
+            ForEach(blockNames, id: \.self) { name in
+                Section(sectionTitle(name)) {
+                    ForEach(works.filter { $0.block == name && !skipped.contains($0.exerciseNumber) }, id: \.start) { seg in
                         ExerciseRow(segment: seg)
                             .swipeActions {
                                 Button("Always skip") { skips.add(seg.exerciseNumber, videoID: timeline.videoID) }
@@ -95,6 +116,18 @@ struct WorkoutDetailView: View {
                        finished: $finished)
         }
         .sheet(item: $summary) { WorkoutSummaryView(id: $0.id, usesDumbbells: timeline.usesDumbbells) }
+    }
+
+    /// Block names in the order they first appear (imported workouts have no `blocks`).
+    private var blockNames: [String] {
+        var seen: [String] = []
+        for s in timeline.segments where !seen.contains(s.block) { seen.append(s.block) }
+        return seen
+    }
+
+    private func sectionTitle(_ name: String) -> String {
+        guard let block = timeline.blocks.first(where: { $0.name == name }) else { return name }
+        return "\(name) · \(Int(block.work)) s on / \(Int(block.rest)) s off"
     }
 }
 
