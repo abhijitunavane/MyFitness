@@ -6,6 +6,7 @@ struct SettingsView: View {
     @ObservedObject private var gemini = GeminiSettings.shared
     @ObservedObject private var reminders = ReminderScheduler.shared
     @ObservedObject private var log = WorkoutLog.shared
+    @ObservedObject private var cues = CueSettings.shared
 
     var body: some View {
         NavigationStack {
@@ -15,6 +16,14 @@ struct SettingsView: View {
                     NavigationLink { ReminderSettingsForm() } label: {
                         LabeledContent("Reminders", value: reminders.isEnabled ? String(format: "%d:%02d", reminders.time.hour, reminders.time.minute) : "Off")
                     }
+                }
+                Section {
+                    Toggle("Spoken cues on iPhone", isOn: $cues.speech)
+                    Toggle("Taps on the watch", isOn: $cues.haptics)
+                } header: {
+                    Text("Coaching cues")
+                } footer: {
+                    Text("A 3-2-1 countdown, the next exercise's name and \"Rest\", spoken over the video and tapped on your wrist.")
                 }
                 Section {
                     NavigationLink { GeminiSettingsView() } label: {

@@ -25,6 +25,7 @@ final class PhoneSession: NSObject {
         SkipStore.shared.onChange = { [weak self] in self?.syncSharedState() }
         WorkoutStore.shared.onChange = { [weak self] in self?.sendTimelines() }
         PlanSettings.shared.onChange = { [weak self] in self?.syncSharedState() }
+        CueSettings.shared.onChange = { [weak self] in self?.syncSharedState() }
     }
 
     /// Puts the "always skip" lists and the routine in the application context, so the watch's
@@ -40,7 +41,7 @@ final class PhoneSession: NSObject {
     }
 
     private func withSharedState(_ message: [String: Any]) -> [String: Any] {
-        PlanSync(PlanSettings.shared).merged(into: SkipStore.shared.all.merged(into: message))
+        CueSettings.shared.merged(into: PlanSync(PlanSettings.shared).merged(into: SkipStore.shared.all.merged(into: message)))
     }
 
     /// Sends every workout to the watch, replacing any older list still waiting to go.

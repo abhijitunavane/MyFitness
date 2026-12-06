@@ -1,5 +1,6 @@
 import HealthKit
 import OSLog
+import WatchKit
 
 private let log = Logger(subsystem: "com.abhicodes.myfitness.watchkitapp", category: "workout")
 
@@ -45,6 +46,9 @@ final class WorkoutManager: NSObject, ObservableObject {
     private var isEnding = false
     /// So a workout watchOS ended by itself isn't restarted by the phone's next snapshot.
     private var ended = EndedWorkouts()
+    /// Turns the video time into cues (see `CueSchedule`). Updates come every half second, a
+    /// little more after a slow snapshot: anything longer than 2.5 s is a seek.
+    private var cues = CueTracker(maxStep: 2.5)
 
     var isRunning: Bool { session != nil }
     var isWalk: Bool { if case .walk = activity { return true } else { return false } }
@@ -79,8 +83,10 @@ final class WorkoutManager: NSObject, ObservableObject {
             end()
             return
         }
-        let position = timeline?.position(at: snapshot.estimatedTime(at: now))
+        let time = snapshot.estimatedTime(at: now)
+        let position = timeline?.position(at: time)
         recorder.update(segment: position?.segment, isPlaying: snapshot.isPlaying, at: now)
+        playCues(at: time, snapshot: snapshot)
         addSegments(recorder.takeNew(), to: builder)
 
         switch (snapshot.isPlaying, session.state) {
@@ -116,6 +122,7 @@ final class WorkoutManager: NSObject, ObservableObject {
             self.session = session
             self.builder = builder
             recorder = SegmentRecorder()
+            cues = CueTracker(maxStep: 2.5)
             metrics = nil
             summary = nil
             if case .walk = activity {
@@ -195,11 +202,26 @@ final class WorkoutManager: NSObject, ObservableObject {
         if workoutID != WorkoutSnapshot.unidentified { onRecord?(record) }
     }
 
+    /// A tap on the wrist for each coaching cue (countdown, go, rest, done), when switched on.
+    private func playCues(at time: Double, snapshot: WorkoutSnapshot) {
+        guard let timeline else { return }
+        let fired = cues.update(timeline, time: time, isPlaying: snapshot.isPlaying, skipping: Set(snapshot.skipped))
+        guard CueSettings.shared.haptics, let cue = fired.last else { return }
+        let haptic: WKHapticType = switch cue {
+        case .countdown: .click
+        case .go: .start
+        case .rest: .stop
+        case .finished: .success
+        }
+        WKInterfaceDevice.current().play(haptic)
+    }
+
     private func startTicker() {
         ticker?.cancel()
         ticker = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
+                // Twice a second, so countdown taps land close to the video's seconds.
+                try? await Task.sleep(for: .milliseconds(500))
                 self?.update(now: Date())
             }
         }

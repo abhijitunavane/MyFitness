@@ -40,7 +40,11 @@ final class WatchTimerRunner: ObservableObject {
 
     private func tick(now: Date) {
         guard let workout else { return }
-        if workout.isFinished(at: now) { return stop() }
+        if workout.isFinished(at: now) {
+            // One last look past the end, so the "done" tap plays before the workout closes.
+            WorkoutManager.shared.follow(workout.snapshot(at: now), timeline: workout.timeline, activity: .timer)
+            return stop()
+        }
         let s = workout.snapshot(at: now)
         snapshot = s
         WorkoutManager.shared.follow(s, timeline: workout.timeline, activity: .timer)

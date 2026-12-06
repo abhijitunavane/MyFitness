@@ -16,6 +16,8 @@ struct PlayerView: View {
     @State private var recorder = SegmentRecorder()
     @State private var openedAt = Date()
     @State private var logged = false
+    /// Made once, on appear (a default value would build a new synthesizer on every re-render).
+    @State private var coach: SpeechCoach?
     /// How long YouTube gets to become ready before the workout runs as a timer.
     private let loadTimeout: Duration = .seconds(12)
     /// Drives the clock: counts on between the video's 0.25 s time reports, and runs timer-only mode.
@@ -51,12 +53,14 @@ struct PlayerView: View {
         .toolbar(.hidden, for: .navigationBar)
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
+            if coach == nil { coach = SpeechCoach() }
             PhoneSession.shared.onCommand = { command in handle(command) }
             PhoneSession.shared.onMetrics = { metrics = $0 }
             PhoneSession.shared.startWatchWorkout()
         }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
+            coach?.stop()
             PhoneSession.shared.workoutEnded()
             logWorkout()      // already done by close(); this catches any other way out
         }
@@ -70,6 +74,8 @@ struct PlayerView: View {
             if let target = timeline.autoSkipTarget(at: clock.time, skipping: skipped) { clock.seek(to: target) }
             recorder.update(segment: timeline.position(at: clock.time).segment,
                             isPlaying: clock.isPlaying && clock.mode != .loading, at: now)
+            coach?.update(timeline, time: clock.time, isPlaying: clock.isPlaying && clock.mode != .loading,
+                         skipping: skipped)
             // While loading, isPlaying is only the intent: the video isn't moving yet.
             PhoneSession.shared.offer(WorkoutSnapshot(videoID: timeline.videoID, time: clock.time,
                                                       isPlaying: clock.isPlaying && clock.mode != .loading,
