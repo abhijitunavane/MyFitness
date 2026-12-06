@@ -42,6 +42,8 @@ Gaps found after steps 1–7 (4 Dec 2026). Tick them off as they're fixed.
 - [ ] Reminders are planned 14 days ahead; they stop if the app isn't opened for two weeks.
 
 ## Import, routine, insights, cues, polish (built 6 Dec 2026)
+Installed on the iPhone 6 Dec 2026: the Live Activity extension signs with the free account. The
+watch was asleep, so its standalone build was skipped; the watch app came inside the iPhone app.
 Check on the real devices:
 - [ ] **Gemini import:** add a key from Google AI Studio in Settings → Gemini, import a video with no
       chapters, and check the plan against the video. Note how far off the timings are.
