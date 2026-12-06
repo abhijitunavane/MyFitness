@@ -54,3 +54,24 @@ enum Reminders {
         return parts.joined(separator: " ")
     }
 }
+
+extension Program {
+    /// One or two sentences about today, for Siri.
+    func todaySummary(on date: Date, records: [WorkoutRecord], bundle: Bundle = .main) -> String {
+        let plan = plan(on: date)
+        let done = records.contains { calendar.isDate($0.start, inSameDayAs: date) }
+        if done { return "Done for today. Nice work." }
+        var text: String
+        switch plan {
+        case .video(let id):
+            text = "Today is \(plan.title)."
+            if WorkoutTimeline.bundled(id, bundle: bundle)?.usesDumbbells == true {
+                text += " Use \(DumbbellWeight.text(suggestedKg(on: date))) dumbbells."
+            }
+        case .briskWalk: text = "Today is a brisk walk, 45 to 60 minutes. Start it on your watch."
+        case .easyWalkOrRest: text = "Today is an easy walk and a stretch, or rest."
+        }
+        if isLighterWeek(on: date), !plan.isRestDay { text += " It's a lighter week, so go a little easier." }
+        return text
+    }
+}

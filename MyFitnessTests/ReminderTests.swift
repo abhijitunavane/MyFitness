@@ -65,3 +65,28 @@ struct ReminderTests {
         #expect(a.allSatisfy { $0.id.hasPrefix(Reminders.idPrefix) })
     }
 }
+
+@Suite("What Siri says about today")
+struct TodaySummaryTests {
+    @Test func dumbbellDaySaysTheWeight() {
+        let text = program.todaySummary(on: date(2026, 12, 8), records: [], bundle: testBundle)
+        #expect(text.contains(PlannedWorkout.video(PlannedWorkout.dumbbellHIIT).title))
+        #expect(text.contains("3 kg"))
+    }
+
+    @Test func restDaySaysSo() {
+        let text = program.todaySummary(on: date(2026, 12, 6), records: [], bundle: testBundle)
+        #expect(text.contains("rest"))
+    }
+
+    @Test func aDayAlreadyDoneSaysWellDone() {
+        let d = date(2026, 12, 5, hour: 7)
+        let text = program.todaySummary(on: date(2026, 12, 5, hour: 9), records: [walk(d)], bundle: testBundle)
+        #expect(text.hasPrefix("Done for today"))
+    }
+
+    @Test func lighterWeekIsMentioned() {
+        let text = program.todaySummary(on: date(2026, 12, 22), records: [], bundle: testBundle)
+        #expect(text.contains("lighter week"))
+    }
+}
