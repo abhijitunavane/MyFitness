@@ -101,3 +101,50 @@ struct ProgressStatsTests {
         #expect(status.map(\.state) == [.done, .done, .missed, .today, .upcoming, .upcoming, .rest])
     }
 }
+
+@Suite("Streaks: planned days done in a row; rest days don't break them")
+struct StreakTests {
+    /// Records on the given days of Dec 2026 (30 = Mon 30 Nov).
+    private func done(_ days: [Int]) -> [WorkoutRecord] {
+        days.map { rec($0 == 30 ? date(2026, 11, 30) : date(2026, 12, $0)) }
+    }
+
+    @Test func countsPlannedDaysDoneInARow() {
+        // Mon 30 Nov – Fri 4 Dec all done; asked on Fri after the workout.
+        #expect(program.streak(done([30, 1, 2, 3, 4]), today: date(2026, 12, 4, hour: 20)) == 5)
+    }
+
+    @Test func todayNotDoneYetDoesntBreakIt() {
+        #expect(program.streak(done([30, 1, 2, 3]), today: date(2026, 12, 4, hour: 8)) == 4)
+    }
+
+    @Test func aMissedPlannedDayBreaksIt() {
+        // Wed 2 Dec missed.
+        #expect(program.streak(done([30, 1, 3, 4]), today: date(2026, 12, 4, hour: 20)) == 2)
+    }
+
+    @Test func sundayRestDoesntBreakIt() {
+        // Mon–Sat done, Sun 6 Dec rest, Mon 7 Dec done.
+        #expect(program.streak(done([30, 1, 2, 3, 4, 5, 7]), today: date(2026, 12, 7, hour: 20)) == 7)
+        // And on Monday morning, before the workout.
+        #expect(program.streak(done([30, 1, 2, 3, 4, 5]), today: date(2026, 12, 7, hour: 8)) == 6)
+    }
+
+    @Test func aWorkoutOnARestDayCountsToo() {
+        #expect(program.streak(done([5, 6]), today: date(2026, 12, 6, hour: 20)) == 2)
+    }
+
+    @Test func noWorkoutsNoStreak() {
+        #expect(program.streak([], today: date(2026, 12, 4)) == 0)
+    }
+
+    @Test func stopsAtTheProgramStart() {
+        #expect(program.streak(done([30]), today: date(2026, 11, 30, hour: 20)) == 1)
+    }
+
+    @Test func bestStreakFindsTheLongestRun() {
+        // 30 Nov–1 Dec (2), miss Wed 2, then Thu 3 – Mon 7 with Sun rest (4 + rest).
+        let records = done([30, 1, 3, 4, 5, 7])
+        #expect(program.bestStreak(records, today: date(2026, 12, 8, hour: 8)) == 4)
+    }
+}

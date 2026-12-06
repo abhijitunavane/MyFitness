@@ -12,7 +12,10 @@ struct TodayView: View {
                 let plan = program.plan(on: today)
                 List {
                     Section { todayCard(plan, today: today) }
-                    Section("Week \(program.week(on: today))") { week(today: today) }
+                    Section("Week \(program.week(on: today))") {
+                        week(today: today)
+                        streak(today: today)
+                    }
                     Section("Program") { phase(today: today) }
                     let done = log.records(on: today)
                     if !done.isEmpty {
@@ -62,6 +65,20 @@ struct TodayView: View {
             }
         }
         .padding(.vertical, 4)
+    }
+
+    private func streak(today: Date) -> some View {
+        let current = program.streak(log.records, today: today)
+        let best = program.bestStreak(log.records, today: today)
+        return HStack {
+            Label(current == 0 ? "No streak yet" : current == 1 ? "1-day streak" : "\(current)-day streak",
+                  systemImage: "flame.fill")
+                .foregroundStyle(current > 0 ? Theme.work : .secondary)
+            Spacer()
+            Text("Best \(best)").foregroundStyle(.secondary)
+        }
+        .font(.subheadline)
+        .accessibilityElement(children: .combine)
     }
 
     private func fill(_ state: Program.DayStatus.State) -> Color {

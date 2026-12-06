@@ -160,3 +160,37 @@ struct Program {
         }
     }
 }
+
+// MARK: Streaks
+
+extension Program {
+    /// Planned days done in a row, ending today. A rest day (Sunday) never breaks it, and counts
+    /// only if a workout was done; today counts once done but doesn't break it before then.
+    func streak(_ records: [WorkoutRecord], today: Date) -> Int {
+        let doneDays = Set(records.map { calendar.startOfDay(for: $0.start) })
+        let first = calendar.startOfDay(for: start)
+        var day = calendar.startOfDay(for: today)
+        var count = 0
+        if !doneDays.contains(day) { day = calendar.date(byAdding: .day, value: -1, to: day)! }
+        while day >= first {
+            if doneDays.contains(day) { count += 1 }
+            else if !plan(on: day).isRestDay { break }
+            day = calendar.date(byAdding: .day, value: -1, to: day)!
+        }
+        return count
+    }
+
+    /// The longest streak since the program started, up to today.
+    func bestStreak(_ records: [WorkoutRecord], today: Date) -> Int {
+        let doneDays = Set(records.map { calendar.startOfDay(for: $0.start) })
+        var day = calendar.startOfDay(for: start)
+        let last = calendar.startOfDay(for: today)
+        var best = 0, run = 0
+        while day <= last {
+            if doneDays.contains(day) { run += 1; best = max(best, run) }
+            else if !plan(on: day).isRestDay, day < last { run = 0 }
+            day = calendar.date(byAdding: .day, value: 1, to: day)!
+        }
+        return best
+    }
+}
