@@ -5,3 +5,4 @@ xcuserdata/
 *.xcuserstate
 build-device/
 build-review/
+.claude/settings.local.json
