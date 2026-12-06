@@ -148,3 +148,30 @@ struct StreakTests {
         #expect(program.bestStreak(records, today: date(2026, 12, 8, hour: 8)) == 4)
     }
 }
+
+private final class ProgramToken {}
+
+@Suite("Watch-face complication")
+struct ComplicationTests {
+    @Test func shortLabelsFitSmallComplications() {
+        #expect(PlannedWorkout.video(PlannedWorkout.bodyweightHIIT).shortTitle == "HIIT")
+        #expect(PlannedWorkout.video(PlannedWorkout.dumbbellHIIT).shortTitle == "Weights")
+        #expect(PlannedWorkout.briskWalk.shortTitle == "Walk")
+        #expect(PlannedWorkout.easyWalkOrRest.shortTitle == "Rest")
+        #expect(PlannedWorkout.allCases.allSatisfy { $0.shortTitle.count <= 7 })
+        #expect(PlannedWorkout.allCases.map(\.mediumTitle) == ["Bodyweight HIIT", "Dumbbell HIIT", "Brisk walk", "Rest day"])
+    }
+
+    @Test func rectangularShowsTheWeightOnDumbbellDays() {
+        #expect(program.complicationDetail(on: date(2026, 12, 8), bundle: Bundle(for: ProgramToken.self)) == "3 kg · 35 min")
+        #expect(program.complicationDetail(on: date(2026, 12, 7), bundle: Bundle(for: ProgramToken.self)) == "28 min")
+        #expect(program.complicationDetail(on: date(2026, 12, 12)) == "45–60 min")
+        #expect(program.complicationDetail(on: date(2026, 12, 6)) == "Easy walk or rest")
+    }
+
+    @Test func refreshesNowAndAtEachMidnight() {
+        let now = date(2026, 12, 6, hour: 15)
+        let dates = Program.complicationDates(from: now, days: 3, calendar: cal)
+        #expect(dates == [now, date(2026, 12, 7, hour: 0), date(2026, 12, 8, hour: 0), date(2026, 12, 9, hour: 0)])
+    }
+}

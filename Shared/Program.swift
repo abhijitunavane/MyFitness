@@ -1,7 +1,9 @@
 import Foundation
 
 /// What the weekly routine says to do on a day (see CLAUDE.md).
-enum PlannedWorkout: Hashable, Sendable {
+enum PlannedWorkout: Hashable, Sendable, CaseIterable {
+    static let allCases: [PlannedWorkout] = [.video(bodyweightHIIT), .video(dumbbellHIIT), .briskWalk, .easyWalkOrRest]
+
     case video(String)
     case briskWalk
     case easyWalkOrRest
@@ -16,6 +18,24 @@ enum PlannedWorkout: Hashable, Sendable {
         case .video(let id): return WorkoutTimeline.bundled(id)?.title ?? "Video workout"
         case .briskWalk: return "Brisk walk"
         case .easyWalkOrRest: return "Easy walk + stretch, or rest"
+        }
+    }
+
+    /// For the rectangular watch-face complication.
+    var mediumTitle: String {
+        switch self {
+        case .video(let id): return id == Self.dumbbellHIIT ? "Dumbbell HIIT" : "Bodyweight HIIT"
+        case .briskWalk: return "Brisk walk"
+        case .easyWalkOrRest: return "Rest day"
+        }
+    }
+
+    /// For small watch-face complications.
+    var shortTitle: String {
+        switch self {
+        case .video(let id): return id == Self.dumbbellHIIT ? "Weights" : "HIIT"
+        case .briskWalk: return "Walk"
+        case .easyWalkOrRest: return "Rest"
         }
     }
 
@@ -192,5 +212,27 @@ extension Program {
             day = calendar.date(byAdding: .day, value: 1, to: day)!
         }
         return best
+    }
+}
+
+// MARK: Watch-face complication
+
+extension Program {
+    /// The second line of the rectangular complication: weight and length, or what a walk day is.
+    func complicationDetail(on date: Date, bundle: Bundle = .main) -> String {
+        switch plan(on: date) {
+        case .video(let id):
+            guard let t = WorkoutTimeline.bundled(id, bundle: bundle) else { return "" }
+            let minutes = "\(Int((t.videoLength / 60).rounded())) min"
+            return t.usesDumbbells ? "\(DumbbellWeight.text(suggestedKg(on: date))) · \(minutes)" : minutes
+        case .briskWalk: return "45–60 min"
+        case .easyWalkOrRest: return "Easy walk or rest"
+        }
+    }
+
+    /// When the complication should show a new day: now, then each midnight for `days` days.
+    static func complicationDates(from now: Date, days: Int = 7, calendar: Calendar = .current) -> [Date] {
+        let today = calendar.startOfDay(for: now)
+        return [now] + (1...days).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
     }
 }
