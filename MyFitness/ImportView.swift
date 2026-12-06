@@ -10,8 +10,11 @@ struct ImportView: View {
     @State private var stage: Stage = .link
     @State private var draft: TimelineDraft?
     @State private var note: String?
+    @State private var watchingModel: String?
+    @State private var watchingSince = Date()
+    @State private var readTask: Task<Void, Never>?
 
-    enum Stage: Equatable { case link, reading(String), editing }
+    enum Stage: Equatable { case link, reading(String), watching, editing }
 
     var body: some View {
         NavigationStack {
@@ -19,6 +22,7 @@ struct ImportView: View {
                 switch stage {
                 case .link: linkForm
                 case .reading(let what): VStack(spacing: 12) { ProgressView(); Text(what).foregroundStyle(.secondary) }
+                case .watching: GeminiWaitingView(model: watchingModel, startedAt: watchingSince) { readTask?.cancel() }
                 case .editing:
                     if let draft {
                         TimelineEditorView(draft: draft, note: note) { t in
@@ -50,7 +54,7 @@ struct ImportView: View {
                 }
             }
             Section {
-                Button("Next") { Task { await read() } }.disabled(VideoLink.id(from: link) == nil)
+                Button("Next") { readTask = Task { await read() } }.disabled(VideoLink.id(from: link) == nil)
             }
         }
         .navigationTitle("Add a workout")
@@ -66,15 +70,19 @@ struct ImportView: View {
                                        || info.title.localizedCaseInsensitiveContains("weights"),
                                    items: chapters)
         if chapters.isEmpty, let key = gemini.key {
-            stage = .reading("Gemini is watching the video… this can take a minute.")
+            watchingModel = nil
+            watchingSince = Date()
+            stage = .watching
             do {
                 let g = try await GeminiTimelineClient.fetchDraft(videoID: id, apiKey: key, model: gemini.model,
-                                                                  videoLength: info.length, fallbackTitle: info.title)
+                                                                  videoLength: info.length, fallbackTitle: info.title,
+                                                                  onAttempt: { watchingModel = $0 })
                 result.items = g.items
                 result.usesDumbbells = result.usesDumbbells || g.usesDumbbells
                 if g.items.isEmpty { note = "Gemini found no exercises in this video." }
             } catch {
-                note = error.localizedDescription
+                // Cancelled: open the editor with no plan, so tap-along and the pattern are a tap away.
+                note = Task.isCancelled ? nil : error.localizedDescription
             }
         } else if chapters.isEmpty {
             note = "This video has no chapter list. Tap along, fill in a pattern, or add the exercises."

@@ -125,13 +125,20 @@ enum GeminiTimelineClient {
                              videoLength: videoLength, usesDumbbells: answer.usesDumbbells ?? false, items: items)
     }
 
-    /// Tried in turn after the chosen model when Gemini is busy: each has its own capacity and
-    /// its own free limit, and all of them can watch a video.
-    static let fallbackModels = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-flash-lite-latest"]
+    /// Used when the key's model list can't be read.
+    static let fallbackModels = ["gemini-flash-latest", "gemini-flash-lite-latest"]
+    /// At most this many models are asked for one video, so a bad day doesn't take ages.
+    static let maxAttempts = 4
 
-    /// Overloaded (500/503) or over this model's limit (429): worth asking another model.
-    static func isBusy(status: Int, data: Data) -> Bool {
-        [429, 500, 503].contains(status)
+    /// Worth asking another model: overloaded (500/503), over this model's own limit (429), or
+    /// the model has been retired or doesn't exist (404).
+    static func shouldTryAnother(status: Int, data: Data) -> Bool {
+        if [404, 429, 500, 503].contains(status) { return true }
+        guard status == 400,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let message = (json["error"] as? [String: Any])?["message"] as? String else { return false }
+        let m = message.lowercased()
+        return m.contains("no longer available") || m.contains("is not found") || m.contains("not supported")
     }
 
     /// Sends a request and gives back the body and the HTTP status; tests replace it.
@@ -142,53 +149,77 @@ enum GeminiTimelineClient {
         return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
 
+    /// Asks the chosen model; if it's busy or retired, the newest other models the key can use.
+    /// `onAttempt` is told each model's name as it's asked, for the waiting screen.
     static func fetchDraft(videoID: String, apiKey: String, model: String, videoLength: Double,
-                           fallbackTitle: String, send: Send = urlSession) async throws -> TimelineDraft {
-        var models = [model]
-        for m in fallbackModels where !models.contains(m) { models.append(m) }
-        for m in models {
+                           fallbackTitle: String, send: Send = urlSession,
+                           onAttempt: @MainActor (String) -> Void = { _ in }) async throws -> TimelineDraft {
+        var tried: [String] = []
+        var others: [String]?
+        var next: String? = model
+        while let m = next, tried.count < maxAttempts {
+            tried.append(m)
+            await onAttempt(m)
             let req = try request(videoID: videoID, apiKey: apiKey, model: m)
             let data: Data, status: Int
             do { (data, status) = try await send(req) } catch {
                 throw GeminiError.network(error.localizedDescription)
             }
-            if isBusy(status: status, data: data) { continue }
-            return try draft(from: data, videoID: videoID, videoLength: videoLength, fallbackTitle: fallbackTitle)
+            guard shouldTryAnother(status: status, data: data) else {
+                return try draft(from: data, videoID: videoID, videoLength: videoLength, fallbackTitle: fallbackTitle)
+            }
+            if others == nil {
+                let names = (try? await modelNames(apiKey: apiKey, send: send)) ?? []
+                others = names.isEmpty ? fallbackModels : rankedModels(from: names)
+            }
+            next = others?.first { !tried.contains($0) }
         }
         throw GeminiError.busy
     }
 
-    /// Checks the key by listing the models it can use, and picks the best one for this job.
-    static func checkKey(_ apiKey: String) async throws -> String {
+    /// The models this key may call for `generateContent`, without the "models/" prefix.
+    static func modelNames(apiKey: String, send: Send = urlSession) async throws -> [String] {
         var req = URLRequest(url: URL(string: base + "models?pageSize=200")!)
         req.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
         let data: Data
-        do { (data, _) = try await URLSession.shared.data(for: req) } catch {
+        do { (data, _) = try await send(req) } catch {
             throw GeminiError.network(error.localizedDescription)
         }
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw GeminiError.unreadable }
         if let error = json["error"] as? [String: Any] { throw GeminiError.api(error["message"] as? String ?? "Unknown error") }
-        let models = (json["models"] as? [[String: Any]] ?? []).filter {
-            ($0["supportedGenerationMethods"] as? [String])?.contains("generateContent") ?? true
+        return (json["models"] as? [[String: Any]] ?? [])
+            .filter { ($0["supportedGenerationMethods"] as? [String])?.contains("generateContent") ?? true }
+            .compactMap { $0["name"] as? String }
+            .map { $0.hasPrefix("models/") ? String($0.dropFirst(7)) : $0 }
+    }
+
+    /// Checks the key by listing the models it can use, and picks the best one for this job.
+    static func checkKey(_ apiKey: String) async throws -> String {
+        preferredModel(from: try await modelNames(apiKey: apiKey))
+    }
+
+    /// Every "flash" model that can watch a video, best first: newest version, then full before
+    /// lite, then stable before preview.
+    static func rankedModels(from names: [String]) -> [String] {
+        let excluded = ["image", "tts", "live", "audio", "embedding", "thinking", "8b"]
+        func version(_ name: String) -> Double {
+            Double(name.dropFirst("gemini-".count).prefix { $0.isNumber || $0 == "." }) ?? 0
         }
-        return preferredModel(from: models.compactMap { $0["name"] as? String })
+        return names
+            .map { $0.hasPrefix("models/") ? String($0.dropFirst(7)) : $0 }
+            .filter { $0.hasPrefix("gemini-") && $0.contains("flash") && !excluded.contains(where: $0.contains) }
+            .sorted { a, b in
+                let (va, vb) = (version(a), version(b))
+                if va != vb { return va > vb }
+                if a.contains("lite") != b.contains("lite") { return !a.contains("lite") }
+                if a.contains("preview") != b.contains("preview") { return !a.contains("preview") }
+                return a < b
+            }
     }
 
     /// The newest general "flash" model (fast and cheap, and it watches video), else the alias.
     static func preferredModel(from names: [String]) -> String {
-        let excluded = ["lite", "image", "tts", "live", "audio", "embedding", "thinking", "8b"]
-        let candidates = names
-            .map { $0.hasPrefix("models/") ? String($0.dropFirst(7)) : $0 }
-            .filter { $0.hasPrefix("gemini-") && $0.contains("flash") && !excluded.contains(where: $0.contains) }
-        func version(_ name: String) -> Double {
-            Double(name.dropFirst("gemini-".count).prefix { $0.isNumber || $0 == "." }) ?? 0
-        }
-        let best = candidates.max { a, b in
-            let (va, vb) = (version(a), version(b))
-            if va != vb { return va < vb }
-            return a.contains("preview") && !b.contains("preview")   // same version: prefer the stable one
-        }
-        return best ?? defaultModel
+        rankedModels(from: names).first { !$0.contains("lite") } ?? defaultModel
     }
 
     static func isValidModel(_ model: String) -> Bool {

@@ -303,54 +303,76 @@ struct GeminiTests {
         "code": 503, "status": "UNAVAILABLE",
         "message": "This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.",
     ]])
+    private static let retired = try! JSONSerialization.data(withJSONObject: ["error": [
+        "code": 404, "message": "This model models/gemini-2.5-flash is no longer available to new users.",
+    ]])
     private static let ok = try! JSONSerialization.data(withJSONObject: ["candidates": [["content": ["parts": [[
         "text": #"{"exercises":[{"name":"Squats","start":15,"end":55}]}"#,
     ]]]]]])
-
-    private static func model(of req: URLRequest) -> String {
-        req.url!.lastPathComponent.replacingOccurrences(of: ":generateContent", with: "")
+    private static func list(_ names: [String]) -> Data {
+        try! JSONSerialization.data(withJSONObject: ["models": names.map {
+            ["name": "models/\($0)", "supportedGenerationMethods": ["generateContent"]]
+        }])
     }
 
-    @Test func triesAnotherModelWhenGeminiIsBusy() async throws {
+    /// A fake Gemini: the model list, then one answer per model asked.
+    private final class FakeGemini {
         var asked: [String] = []
-        let draft = try await GeminiTimelineClient.fetchDraft(
-            videoID: "cbKkB3POqaY", apiKey: "K", model: "gemini-3-flash-preview", videoLength: 100,
-            fallbackTitle: "x", send: { req in
-                asked.append(Self.model(of: req))
-                return asked.count == 1 ? (Self.busy, 503) : (Self.ok, 200)
-            })
+        let models: [String]
+        let answer: (String) -> (Data, Int)
+        init(models: [String], answer: @escaping (String) -> (Data, Int)) { self.models = models; self.answer = answer }
+
+        func send(_ req: URLRequest) async throws -> (Data, Int) {
+            let path = req.url!.lastPathComponent
+            if path == "models" { return (GeminiTests.list(models), 200) }
+            let model = path.replacingOccurrences(of: ":generateContent", with: "")
+            asked.append(model)
+            return answer(model)
+        }
+    }
+
+    private func fetch(_ fake: FakeGemini, model: String = "gemini-3-flash-preview") async throws -> TimelineDraft {
+        try await GeminiTimelineClient.fetchDraft(videoID: "cbKkB3POqaY", apiKey: "K", model: model, videoLength: 100,
+                                                  fallbackTitle: "x", send: fake.send)
+    }
+
+    @Test func triesTheKeysOtherModelsWhenGeminiIsBusy() async throws {
+        let fake = FakeGemini(models: ["gemini-2.0-flash", "gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-2.5-pro"]) {
+            $0 == "gemini-3-flash-preview" ? (Self.busy, 503) : (Self.ok, 200)
+        }
+        let draft = try await fetch(fake)
         #expect(draft.items.map(\.name) == ["Squats"])
-        #expect(asked.count == 2 && asked[0] == "gemini-3-flash-preview" && asked[1] != asked[0])
+        // The newest other flash model the key can use, a lite one included; never a pro model.
+        #expect(fake.asked == ["gemini-3-flash-preview", "gemini-3.5-flash-lite"])
+    }
+
+    @Test func skipsARetiredModel() async throws {
+        let fake = FakeGemini(models: ["gemini-2.5-flash", "gemini-3.5-flash-lite"]) {
+            $0 == "gemini-2.5-flash" ? (Self.retired, 404) : (Self.ok, 200)
+        }
+        _ = try await fetch(fake, model: "gemini-2.5-flash")
+        #expect(fake.asked == ["gemini-2.5-flash", "gemini-3.5-flash-lite"])
     }
 
     @Test func otherErrorsDontTryAgain() async {
-        var calls = 0
         let bad = try! JSONSerialization.data(withJSONObject: ["error": ["code": 400, "message": "API key not valid."]])
-        await #expect(throws: GeminiError.api("API key not valid.")) {
-            try await GeminiTimelineClient.fetchDraft(videoID: "cbKkB3POqaY", apiKey: "K", model: "gemini-flash-latest",
-                                                      videoLength: 100, fallbackTitle: "x",
-                                                      send: { _ in calls += 1; return (bad, 400) })
-        }
-        #expect(calls == 1)
+        let fake = FakeGemini(models: ["gemini-3.5-flash-lite"]) { _ in (bad, 400) }
+        await #expect(throws: GeminiError.api("API key not valid.")) { try await fetch(fake) }
+        #expect(fake.asked.count == 1)
     }
 
     @Test func saysSoWhenEveryModelIsBusy() async {
-        var asked: [String] = []
-        await #expect(throws: GeminiError.busy) {
-            try await GeminiTimelineClient.fetchDraft(videoID: "cbKkB3POqaY", apiKey: "K", model: "gemini-flash-latest",
-                                                      videoLength: 100, fallbackTitle: "x",
-                                                      send: { req in asked.append(Self.model(of: req)); return (Self.busy, 503) })
-        }
-        #expect(Set(asked).count == asked.count)               // each model once
-        #expect(asked.count >= 2)
+        let fake = FakeGemini(models: ["gemini-3-flash-preview", "gemini-3.5-flash-lite", "gemini-flash-latest"]) { _ in (Self.busy, 503) }
+        await #expect(throws: GeminiError.busy) { try await fetch(fake) }
+        #expect(fake.asked.count == 3 && Set(fake.asked).count == 3)       // each model once
     }
 
     @Test func busyMeansOverloadedOrOverTheModelsLimit() {
-        #expect(GeminiTimelineClient.isBusy(status: 503, data: Self.busy))
-        #expect(GeminiTimelineClient.isBusy(status: 429, data: Data()))     // each model has its own free limit
-        #expect(GeminiTimelineClient.isBusy(status: 500, data: Data()))
-        #expect(!GeminiTimelineClient.isBusy(status: 400, data: Data()))
-        #expect(!GeminiTimelineClient.isBusy(status: 200, data: Self.ok))
+        #expect(GeminiTimelineClient.shouldTryAnother(status: 503, data: Self.busy))
+        #expect(GeminiTimelineClient.shouldTryAnother(status: 429, data: Data()))     // each model has its own free limit
+        #expect(GeminiTimelineClient.shouldTryAnother(status: 404, data: Self.retired))
+        #expect(!GeminiTimelineClient.shouldTryAnother(status: 400, data: Data()))
+        #expect(!GeminiTimelineClient.shouldTryAnother(status: 200, data: Self.ok))
     }
 }
 

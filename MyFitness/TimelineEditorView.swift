@@ -9,6 +9,9 @@ struct TimelineEditorView: View {
     @ObservedObject private var gemini = GeminiSettings.shared
     @Environment(\.dismiss) private var dismiss
     @State private var asking = false
+    @State private var askingModel: String?
+    @State private var askingSince = Date()
+    @State private var askTask: Task<Void, Never>?
     @State private var geminiError: String?
     @State private var lengthText = ""
     @State private var tapping = false
@@ -32,6 +35,21 @@ struct TimelineEditorView: View {
     }
 
     var body: some View {
+        form
+            .overlay {
+                if asking {
+                    ZStack {
+                        Color.black.opacity(0.45).ignoresSafeArea()
+                        GeminiWaitingView(model: askingModel, startedAt: askingSince) { askTask?.cancel() }
+                    }
+                    .transition(.opacity)
+                }
+            }
+            .animation(.default, value: asking)
+            .interactiveDismissDisabled(asking)
+    }
+
+    private var form: some View {
         Form {
             Section {
                 TextField("Title", text: $draft.title)
@@ -44,11 +62,8 @@ struct TimelineEditorView: View {
             }
             Section {
                 Button { tapping = true } label: { Label("Tap along with the video", systemImage: "hand.tap") }
-                Button { Task { await askGemini() } } label: {
-                    HStack {
-                        Label("Ask Gemini to watch it", systemImage: "sparkles")
-                        if asking { Spacer(); ProgressView() }
-                    }
+                Button { askTask = Task { await askGemini() } } label: {
+                    Label("Ask Gemini to watch it", systemImage: "sparkles")
                 }
                 .disabled(asking || !gemini.hasKey)
                 Button { showPattern.toggle() } label: { Label("Fill in a regular pattern", systemImage: "square.grid.3x1.below.line.grid.1x2") }
@@ -116,12 +131,17 @@ struct TimelineEditorView: View {
 
     private func askGemini() async {
         guard let key = gemini.key else { return }
+        askingModel = nil
+        askingSince = Date()
+        geminiError = nil
         asking = true
-        defer { asking = false }
+        defer { asking = false; askTask = nil }
         do {
             let result = try await GeminiTimelineClient.fetchDraft(
                 videoID: draft.videoID, apiKey: key, model: gemini.model,
-                videoLength: draft.videoLength, fallbackTitle: draft.title)
+                videoLength: draft.videoLength, fallbackTitle: draft.title,
+                onAttempt: { askingModel = $0 })
+            if Task.isCancelled { return }
             if result.items.isEmpty {
                 geminiError = "Gemini found no exercises in this video."
             } else {
@@ -131,7 +151,7 @@ struct TimelineEditorView: View {
                 geminiError = nil
             }
         } catch {
-            geminiError = error.localizedDescription
+            if !Task.isCancelled { geminiError = error.localizedDescription }
         }
     }
 }
