@@ -298,6 +298,60 @@ struct GeminiTests {
         #expect(GeminiTimelineClient.preferredModel(from: names) == "gemini-3-flash-preview")
         #expect(GeminiTimelineClient.preferredModel(from: []) == "gemini-flash-latest")
     }
+
+    private static let busy = try! JSONSerialization.data(withJSONObject: ["error": [
+        "code": 503, "status": "UNAVAILABLE",
+        "message": "This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.",
+    ]])
+    private static let ok = try! JSONSerialization.data(withJSONObject: ["candidates": [["content": ["parts": [[
+        "text": #"{"exercises":[{"name":"Squats","start":15,"end":55}]}"#,
+    ]]]]]])
+
+    private static func model(of req: URLRequest) -> String {
+        req.url!.lastPathComponent.replacingOccurrences(of: ":generateContent", with: "")
+    }
+
+    @Test func triesAnotherModelWhenGeminiIsBusy() async throws {
+        var asked: [String] = []
+        let draft = try await GeminiTimelineClient.fetchDraft(
+            videoID: "cbKkB3POqaY", apiKey: "K", model: "gemini-3-flash-preview", videoLength: 100,
+            fallbackTitle: "x", send: { req in
+                asked.append(Self.model(of: req))
+                return asked.count == 1 ? (Self.busy, 503) : (Self.ok, 200)
+            })
+        #expect(draft.items.map(\.name) == ["Squats"])
+        #expect(asked.count == 2 && asked[0] == "gemini-3-flash-preview" && asked[1] != asked[0])
+    }
+
+    @Test func otherErrorsDontTryAgain() async {
+        var calls = 0
+        let bad = try! JSONSerialization.data(withJSONObject: ["error": ["code": 400, "message": "API key not valid."]])
+        await #expect(throws: GeminiError.api("API key not valid.")) {
+            try await GeminiTimelineClient.fetchDraft(videoID: "cbKkB3POqaY", apiKey: "K", model: "gemini-flash-latest",
+                                                      videoLength: 100, fallbackTitle: "x",
+                                                      send: { _ in calls += 1; return (bad, 400) })
+        }
+        #expect(calls == 1)
+    }
+
+    @Test func saysSoWhenEveryModelIsBusy() async {
+        var asked: [String] = []
+        await #expect(throws: GeminiError.busy) {
+            try await GeminiTimelineClient.fetchDraft(videoID: "cbKkB3POqaY", apiKey: "K", model: "gemini-flash-latest",
+                                                      videoLength: 100, fallbackTitle: "x",
+                                                      send: { req in asked.append(Self.model(of: req)); return (Self.busy, 503) })
+        }
+        #expect(Set(asked).count == asked.count)               // each model once
+        #expect(asked.count >= 2)
+    }
+
+    @Test func busyMeansOverloadedOrOverTheModelsLimit() {
+        #expect(GeminiTimelineClient.isBusy(status: 503, data: Self.busy))
+        #expect(GeminiTimelineClient.isBusy(status: 429, data: Data()))     // each model has its own free limit
+        #expect(GeminiTimelineClient.isBusy(status: 500, data: Data()))
+        #expect(!GeminiTimelineClient.isBusy(status: 400, data: Data()))
+        #expect(!GeminiTimelineClient.isBusy(status: 200, data: Self.ok))
+    }
 }
 
 @Suite("Typing times")

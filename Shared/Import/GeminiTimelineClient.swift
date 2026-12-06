@@ -7,6 +7,7 @@ enum GeminiError: Error, Equatable, LocalizedError {
     case unreadable
     case network(String)
     case keychain
+    case busy
 
     var errorDescription: String? {
         switch self {
@@ -16,6 +17,7 @@ enum GeminiError: Error, Equatable, LocalizedError {
         case .unreadable: "Gemini's answer couldn't be read. Try again, or build the plan yourself."
         case .network(let message): "Couldn't reach Gemini: \(message)"
         case .keychain: "The key couldn't be saved on this iPhone. Try again."
+        case .busy: "Gemini is busy right now (or the free limit for today is used up). Try again in a few minutes, or tap along with the video."
         }
     }
 }
@@ -123,14 +125,37 @@ enum GeminiTimelineClient {
                              videoLength: videoLength, usesDumbbells: answer.usesDumbbells ?? false, items: items)
     }
 
+    /// Tried in turn after the chosen model when Gemini is busy: each has its own capacity and
+    /// its own free limit, and all of them can watch a video.
+    static let fallbackModels = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-flash-lite-latest"]
+
+    /// Overloaded (500/503) or over this model's limit (429): worth asking another model.
+    static func isBusy(status: Int, data: Data) -> Bool {
+        [429, 500, 503].contains(status)
+    }
+
+    /// Sends a request and gives back the body and the HTTP status; tests replace it.
+    typealias Send = (URLRequest) async throws -> (Data, Int)
+
+    static let urlSession: Send = { req in
+        let (data, response) = try await URLSession.shared.data(for: req)
+        return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+    }
+
     static func fetchDraft(videoID: String, apiKey: String, model: String, videoLength: Double,
-                           fallbackTitle: String) async throws -> TimelineDraft {
-        let req = try request(videoID: videoID, apiKey: apiKey, model: model)
-        let data: Data
-        do { (data, _) = try await URLSession.shared.data(for: req) } catch {
-            throw GeminiError.network(error.localizedDescription)
+                           fallbackTitle: String, send: Send = urlSession) async throws -> TimelineDraft {
+        var models = [model]
+        for m in fallbackModels where !models.contains(m) { models.append(m) }
+        for m in models {
+            let req = try request(videoID: videoID, apiKey: apiKey, model: m)
+            let data: Data, status: Int
+            do { (data, status) = try await send(req) } catch {
+                throw GeminiError.network(error.localizedDescription)
+            }
+            if isBusy(status: status, data: data) { continue }
+            return try draft(from: data, videoID: videoID, videoLength: videoLength, fallbackTitle: fallbackTitle)
         }
-        return try draft(from: data, videoID: videoID, videoLength: videoLength, fallbackTitle: fallbackTitle)
+        throw GeminiError.busy
     }
 
     /// Checks the key by listing the models it can use, and picks the best one for this job.
