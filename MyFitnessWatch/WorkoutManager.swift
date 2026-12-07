@@ -49,6 +49,7 @@ final class WorkoutManager: NSObject, ObservableObject {
     /// Turns the video time into cues (see `CueSchedule`). Updates come every half second, a
     /// little more after a slow snapshot: anything longer than 2.5 s is a seek.
     private var cues = CueTracker(maxStep: 2.5)
+    private let speech = WatchSpeechCoach()
 
     var isRunning: Bool { session != nil }
     var isWalk: Bool { if case .walk = activity { return true } else { return false } }
@@ -202,10 +203,11 @@ final class WorkoutManager: NSObject, ObservableObject {
         if workoutID != WorkoutSnapshot.unidentified { onRecord?(record) }
     }
 
-    /// A tap on the wrist for each coaching cue (countdown, go, rest, done), when switched on.
+    /// Each coaching cue (countdown, go, rest, done) spoken, and a tap on the wrist, when switched on.
     private func playCues(at time: Double, snapshot: WorkoutSnapshot) {
         guard let timeline else { return }
         let fired = cues.update(timeline, time: time, isPlaying: snapshot.isPlaying, skipping: Set(snapshot.skipped))
+        if CueSettings.shared.speech { speech.speak(fired) }
         guard CueSettings.shared.haptics, let cue = fired.last else { return }
         let haptic: WKHapticType = switch cue {
         case .countdown: .click

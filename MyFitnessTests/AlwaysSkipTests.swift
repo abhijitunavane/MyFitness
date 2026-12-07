@@ -39,7 +39,7 @@ struct AlwaysSkipTimelineTests {
 
     @Test func skipButtonStepsOverSkippedExercises() throws {
         let t = try dumbbells()
-        #expect(t.skipTarget(from: start(3) + 10, skipping: [4]) == start(5))
+        #expect(t.skipTarget(from: start(3) + 10, skipping: [4]) == start(5) - 10)    // the rest before ex 5
     }
 
     @Test func backStepsOverSkippedExercises() throws {

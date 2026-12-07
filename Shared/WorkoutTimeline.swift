@@ -145,10 +145,16 @@ extension WorkoutTimeline {
                                 exerciseCount: count)
     }
 
-    /// Where Skip goes: the start of the next exercise (jumping over any rest and any always-skipped
-    /// exercise), or nil on the last one.
+    /// Where Skip goes: the start of the rest before the next exercise (jumping over any always-skipped
+    /// exercise), so there's a breather and a "Rest, next …" first. During that rest, or when the next
+    /// exercise follows straight on, the start of that exercise. Nil on the last one.
     func skipTarget(from time: Double, skipping skipped: Set<Int> = []) -> Double? {
-        segments.first { $0.kind == .work && $0.start > time + 0.5 && !skipped.contains($0.exerciseNumber) }?.start
+        let segs = segments
+        guard let i = segs.firstIndex(where: { $0.kind == .work && $0.start > time + 0.5 && !skipped.contains($0.exerciseNumber) })
+        else { return nil }
+        // Segments are back to back, so the rest before an exercise is the segment just before it.
+        if i > 0, segs[i - 1].kind == .rest, segs[i - 1].start > time + 0.5 { return segs[i - 1].start }
+        return segs[i].start
     }
 
     /// Inside an always-skipped exercise: where to jump (the next exercise not skipped, or the end of

@@ -107,10 +107,10 @@ struct ApplyCommandTests {
         return (clock, player, timeline)
     }
 
-    @Test func skipSeeksToNextExercise() throws {
+    @Test func skipSeeksToTheRestBeforeTheNextExercise() throws {
         let (clock, player, timeline) = try setup(at: 691)
         clock.apply(.skip, timeline: timeline)
-        #expect(player.seeks.last == 735)
+        #expect(player.seeks.last == 725)
     }
 
     @Test func skipOnLastExerciseDoesNothing() throws {

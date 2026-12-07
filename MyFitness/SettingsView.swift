@@ -18,12 +18,12 @@ struct SettingsView: View {
                     }
                 }
                 Section {
-                    Toggle("Spoken cues on iPhone", isOn: $cues.speech)
+                    Toggle("Spoken cues on the watch", isOn: $cues.speech)
                     Toggle("Taps on the watch", isOn: $cues.haptics)
                 } header: {
                     Text("Coaching cues")
                 } footer: {
-                    Text("A 3-2-1 countdown, the next exercise's name and \"Rest\", spoken over the video and tapped on your wrist.")
+                    Text("A 3-2-1 countdown, the exercise's name and \"Rest, next …\", spoken by the watch and tapped on your wrist.")
                 }
                 Section {
                     NavigationLink { GeminiSettingsView() } label: {

@@ -154,6 +154,6 @@ struct TimerAlwaysSkipTests {
         let w = TimerWorkout(timeline: try bodyweight(), now: t0, skipping: [2])
         _ = w.snapshot(at: at(start(1) + 5))
         w.apply(.skip, now: at(start(1) + 5))
-        #expect(abs(w.snapshot(at: at(start(1) + 5)).time - start(3)) < 0.001)
+        #expect(abs(w.snapshot(at: at(start(1) + 5)).time - (start(3) - 10)) < 0.001)   // the rest before ex 3
     }
 }

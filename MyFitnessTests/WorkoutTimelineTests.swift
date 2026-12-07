@@ -72,8 +72,18 @@ struct PositionTests {
 struct NavigationTests {
     // WxAkMuXERBE: exercise n starts at 15 + (n-1)*60 for the 50/10 block.
 
-    @Test func skipDuringExerciseGoesToNextExercise() throws {
-        #expect(try load("WxAkMuXERBE").skipTarget(from: 691) == 735)     // ex 12 -> ex 13
+    @Test func skipDuringExerciseGoesToTheRestBeforeTheNextOne() throws {
+        // A breather and "Rest, next …" instead of being thrown straight into the next exercise.
+        #expect(try load("WxAkMuXERBE").skipTarget(from: 691) == 725)     // ex 12 -> rest before ex 13
+    }
+
+    @Test func skipInTheLastMomentOfAnExerciseGoesToTheNextOne() throws {
+        #expect(try load("WxAkMuXERBE").skipTarget(from: 724.7) == 735)
+    }
+
+    @Test func skipLandsOnTheRestBeforeTheNextExerciseNotAlwaysSkipped() throws {
+        // ex 13 always skipped: from ex 12, land on the rest before ex 14 (ex 14 starts at 795).
+        #expect(try load("WxAkMuXERBE").skipTarget(from: 691, skipping: [13]) == 785)
     }
 
     @Test func skipDuringRestJumpsOverTheRest() throws {

@@ -55,7 +55,8 @@ struct CustomSegmentTests {
         let t = custom()
         #expect(t.position(at: 60).segment?.kind == .rest)
         #expect(t.position(at: 60).next?.name == "Lunges")
-        #expect(t.skipTarget(from: 15) == 70)
+        #expect(t.skipTarget(from: 15) == 50)      // the rest before Lunges
+        #expect(t.skipTarget(from: 55) == 70)      // during the rest: Lunges
         #expect(t.backTarget(from: 80) == 70)
     }
 

@@ -57,6 +57,13 @@ struct CueScheduleTests {
         #expect(play(59, 61, skipping: [3]).last == .go("Lunges", last: true))
     }
 
+    @Test func landingOnARestAfterASkipSaysRestAndWhatsNext() {
+        // Skip now lands at the start of the rest before the next exercise.
+        #expect(CueSchedule.cues(timeline, from: 20, to: 50) == [.rest(next: "Lunges")])
+        #expect(CueSchedule.cues(timeline, from: 20, to: 50, skipping: [2]) == [.rest(next: "Plank")])
+        #expect(CueSchedule.cues(timeline, from: 20, to: 55).isEmpty)        // the middle of a rest: quiet
+    }
+
     @Test func goingBackToAnExerciseNamesIt() {
         #expect(CueSchedule.cues(timeline, from: 75, to: 60) == [.go("Lunges", last: false)])
         #expect(CueSchedule.cues(timeline, from: 75, to: 30).isEmpty)
@@ -95,6 +102,25 @@ struct CueTrackerTests {
         #expect(t.update(timeline, time: 60.5, isPlaying: true).isEmpty)
     }
 
+    @Test func theWatchHearsTheWholeCountdown() {
+        // The watch updates every half second and allows 2.5 s between updates before calling it a seek.
+        var t = CueTracker(maxStep: 2.5)
+        var cues: [Cue] = []
+        var time = 5.0
+        while time <= 11 { cues += t.update(timeline, time: time, isPlaying: true); time += 0.5 }
+        #expect(cues == [.countdown(3), .countdown(2), .countdown(1), .go("Squats", last: false)])
+    }
+
+    @Test func onlyAStartOrTheFirstCountdownCutsOffSpeech() {
+        // "3" may cut off a long "Rest. Next, …"; "2" and "1" never cut off the number before.
+        #expect(Cue.countdown(3).interrupts)
+        #expect(!Cue.countdown(2).interrupts)
+        #expect(!Cue.countdown(1).interrupts)
+        #expect(Cue.go("Squats", last: false).interrupts)
+        #expect(!Cue.rest(next: "Lunges").interrupts)
+        #expect(!Cue.finished.interrupts)
+    }
+
     @Test func silentWhilePaused() {
         var t = CueTracker()
         _ = t.update(timeline, time: 9, isPlaying: true)
@@ -112,6 +138,18 @@ struct CueSettingsTests {
         s.speech = false
         #expect(CueSettings(defaults: d).speech == false)
         #expect(CueSettings(defaults: d).haptics)
+    }
+
+    @Test func theWatchGetsTheSpeechSwitchFromThePhone() {
+        // Cues are spoken on the watch now; the switch lives in the phone's Settings.
+        let phone = CueSettings(defaults: UserDefaults(suiteName: "cues-\(UUID().uuidString)")!)
+        var changes = 0
+        phone.onChange = { changes += 1 }
+        phone.speech = false
+        #expect(changes == 1)
+        let watch = CueSettings(defaults: UserDefaults(suiteName: "cues-\(UUID().uuidString)")!)
+        watch.apply(message: phone.merged(into: [:]))
+        #expect(watch.speech == false && watch.haptics)
     }
 
     @Test func theWatchGetsTheHapticsSwitchFromThePhone() {

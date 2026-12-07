@@ -1,6 +1,6 @@
 import Foundation
 
-/// A coaching cue: a haptic on the watch, spoken on the phone.
+/// A coaching cue: a tap and a spoken word on the watch.
 enum Cue: Hashable {
     /// 3, 2, 1 before an exercise starts or ends.
     case countdown(Int)
@@ -19,11 +19,22 @@ enum Cue: Hashable {
         case .finished: return "Workout complete. Well done"
         }
     }
+
+    /// Whether this cue cuts off whatever is still being said. Only the start of an exercise and the
+    /// first number of a countdown do, so a long "Rest. Next, …" never delays them; "2" and "1"
+    /// never cut off the number before them.
+    var interrupts: Bool {
+        switch self {
+        case .go, .countdown(3): return true
+        default: return false
+        }
+    }
 }
 
 /// Which cues fire as playback moves from one time to the next. Called on every clock tick;
 /// a seek, skip or Back (a jump back, or forward by more than `maxStep`) fires nothing, except
-/// naming the exercise it landed at the start of, so jumping never sets off a burst of cues.
+/// naming the exercise it landed at the start of (or, landing at the start of a rest, what's
+/// next), so jumping never sets off a burst of cues.
 enum CueSchedule {
     static func cues(_ timeline: WorkoutTimeline, from previous: Double, to current: Double,
                      skipping skipped: Set<Int> = [], maxStep: Double = 1.5) -> [Cue] {
@@ -36,8 +47,11 @@ enum CueSchedule {
         func nextWork(after s: Segment) -> Segment? { works.first { $0.start >= s.end } }
 
         if current < previous || current - previous > maxStep {
-            guard let landed = works.first(where: { $0.start <= current && current < $0.start + 1 }) else { return [] }
-            return [go(landed)]
+            if let landed = works.first(where: { $0.start <= current && current < $0.start + 1 }) { return [go(landed)] }
+            if let rest = segs.first(where: { $0.kind == .rest && $0.start <= current && current < $0.start + 1 }) {
+                return [.rest(next: nextWork(after: rest)?.name)]
+            }
+            return []
         }
 
         // Every moment something happens, in time order. A countdown runs into an exercise that
@@ -93,7 +107,7 @@ struct CueTracker {
     }
 }
 
-/// The coaching-cue switches (Settings). Stored per device: haptics on the watch, speech on the phone.
+/// The coaching-cue switches, set in the phone's Settings and sent to the watch, which plays both.
 final class CueSettings: ObservableObject {
     static let shared = CueSettings()
 
@@ -103,9 +117,14 @@ final class CueSettings: ObservableObject {
             if haptics != oldValue { onChange?() }
         }
     }
-    @Published var speech: Bool { didSet { defaults.set(speech, forKey: Self.speechKey) } }
+    @Published var speech: Bool {
+        didSet {
+            defaults.set(speech, forKey: Self.speechKey)
+            if speech != oldValue { onChange?() }
+        }
+    }
 
-    /// Called when the haptics switch changes (the phone sends it to the watch).
+    /// Called when a switch changes (the phone sends them to the watch).
     var onChange: (() -> Void)?
     private let defaults: UserDefaults
 
@@ -115,17 +134,19 @@ final class CueSettings: ObservableObject {
         speech = defaults.object(forKey: Self.speechKey) as? Bool ?? true
     }
 
-    /// The haptics switch added to a message for the watch.
+    /// Both switches added to a message for the watch.
     func merged(into message: [String: Any]) -> [String: Any] {
-        message.merging([Self.messageKey: haptics]) { _, new in new }
+        message.merging([Self.messageKey: haptics, Self.speechMessageKey: speech]) { _, new in new }
     }
 
-    /// Takes the haptics switch from the phone's message, if it has one.
+    /// Takes the switches from the phone's message, if it has them.
     func apply(message: [String: Any]) {
         if let on = message[Self.messageKey] as? Bool, on != haptics { haptics = on }
+        if let on = message[Self.speechMessageKey] as? Bool, on != speech { speech = on }
     }
 
     private static let messageKey = "cueHaptics"
+    private static let speechMessageKey = "cueSpeech"
     private static let hapticsKey = "cues.haptics"
     private static let speechKey = "cues.speech"
 }
