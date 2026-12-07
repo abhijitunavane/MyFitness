@@ -228,25 +228,36 @@ enum GeminiTimelineClient {
         return unwrapped
     }
 
-    /// Asks the chosen model; when it's busy, waits and asks again, then tries the best other
-    /// models the key can use. `onProgress` feeds the waiting screen.
+    /// Asks the chosen model, as a background job on Google's side where the model can run one
+    /// (so a dropped connection or a locked phone doesn't lose the work), else as a streamed
+    /// request. When it's busy, waits and asks again, then tries the best other models the key
+    /// can use. `onProgress` feeds the waiting screen.
     static func fetchDraft(videoID: String, apiKey: String, model: String, videoLength: Double,
-                           fallbackTitle: String, send: Send = urlSession,
+                           fallbackTitle: String, send: @escaping Send = urlSession,
                            sleep: (Double) async throws -> Void = { try await Task.sleep(for: .seconds($0)) },
                            onProgress: @MainActor (GeminiProgress) -> Void = { _ in }) async throws -> TimelineDraft {
         var model = model
         var givenUp: [String] = []
         var others: [String]?
         var retries = 0
+        var streamOnly: Set<String> = []        // models that refused a background job
         for attempt in 1...maxAttempts {
             await onProgress(.asking(model: model))
-            let req = try request(videoID: videoID, apiKey: apiKey, model: model)
             let reply: Reply
             do {
-                let (status, lines) = try await send(req)
-                reply = try await collect(status: status, lines: lines) { await onProgress(.found($0)) }
+                if !streamOnly.contains(model),
+                   let job = try await backgroundJob(videoID: videoID, apiKey: apiKey, model: model,
+                                                     send: send, sleep: sleep, onProgress: onProgress) {
+                    reply = job
+                } else {
+                    streamOnly.insert(model)
+                    let (status, lines) = try await send(try request(videoID: videoID, apiKey: apiKey, model: model))
+                    reply = try await collect(status: status, lines: lines) { await onProgress(.found($0)) }
+                }
+            } catch let error as GeminiError {
+                throw error
             } catch {
-                if Task.isCancelled { throw CancellationError() }
+                if Task.isCancelled || error is CancellationError { throw CancellationError() }
                 throw GeminiError.network(error.localizedDescription)
             }
             let status: Int, body: Data
@@ -278,6 +289,151 @@ enum GeminiTimelineClient {
             }
         }
         throw GeminiError.busy
+    }
+
+    // MARK: Background jobs (the Interactions API)
+
+    /// How often a background job is checked, and for how long at most (15 minutes).
+    static let pollInterval: Double = 5
+    static let maxPolls = 180
+    /// Checks in a row that may fail (no signal, the app asleep) before giving up on the job.
+    static let maxOfflinePolls = 36
+
+    /// The request that starts a background job: the video at a low resolution, one frame every
+    /// 2 s, and the plan back as JSON.
+    static func interactionRequest(videoID: String, apiKey: String, model: String) throws -> URLRequest {
+        guard isValidModel(model) else { throw GeminiError.badModel }
+        var req = URLRequest(url: URL(string: base + "interactions")!)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 60
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
+        let body: [String: Any] = [
+            "model": model,
+            "background": true,
+            "input": [
+                ["type": "video", "uri": VideoLink.watchURL(videoID).absoluteString, "resolution": "low",
+                 "processing": ["type": "static", "fps": 0.5]],
+                ["type": "text", "text": prompt],
+            ],
+            "response_format": ["type": "text", "mime_type": "application/json", "schema": jsonSchema],
+        ]
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        return req
+    }
+
+    /// `schema` in JSON Schema form, as the Interactions API takes it.
+    static let jsonSchema: [String: Any] = [
+        "type": "object",
+        "properties": [
+            "title": ["type": "string"],
+            "usesDumbbells": ["type": "boolean"],
+            "exercises": [
+                "type": "array",
+                "items": [
+                    "type": "object",
+                    "properties": [
+                        "name": ["type": "string"],
+                        "block": ["type": "string"],
+                        "start": ["type": "number"],
+                        "end": ["type": "number"],
+                    ],
+                    "required": ["name", "start", "end"],
+                ],
+            ],
+        ],
+        "required": ["exercises"],
+    ]
+
+    private static func jobRequest(_ id: String, apiKey: String, cancel: Bool = false) -> URLRequest {
+        var req = URLRequest(url: URL(string: base + "interactions/\(id)" + (cancel ? "/cancel" : ""))!)
+        req.httpMethod = cancel ? "POST" : "GET"
+        req.timeoutInterval = 30
+        req.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
+        return req
+    }
+
+    /// A job ID goes into a URL path, so only plain characters are accepted.
+    private static func isValidJobID(_ id: String) -> Bool {
+        !id.isEmpty && id.count < 200 && id.unicodeScalars.allSatisfy {
+            CharacterSet.alphanumerics.contains($0) && $0.isASCII || "-_.".unicodeScalars.contains($0)
+        }
+    }
+
+    private static func body(_ send: Send, _ req: URLRequest) async throws -> (Int, Data) {
+        let (status, lines) = try await send(req)
+        var text = ""
+        for try await line in lines { text += line + "\n" }
+        return (status, Data(text.utf8))
+    }
+
+    /// Runs the request as a job on Google's side and checks on it every few seconds, so a dropped
+    /// connection only means checking again. Nil when the model can't run a job (it's streamed
+    /// instead). A cancel also stops the job.
+    private static func backgroundJob(videoID: String, apiKey: String, model: String, send: @escaping Send,
+                                      sleep: (Double) async throws -> Void,
+                                      onProgress: @MainActor (GeminiProgress) -> Void) async throws -> Reply? {
+        let (status, created) = try await body(send, try interactionRequest(videoID: videoID, apiKey: apiKey, model: model))
+        if status == 400 { return nil }
+        guard status == 200 else { return .failed(status: status, body: errorBody(created)) }
+        guard let json = try? JSONSerialization.jsonObject(with: created) as? [String: Any],
+              let id = json["id"] as? String, isValidJobID(id) else { return nil }
+        await onProgress(.onGooglesSide)
+        var offline = 0
+        do {
+            for _ in 0..<maxPolls {
+                try await sleep(pollInterval)
+                let s: Int, b: Data
+                do { (s, b) = try await body(send, jobRequest(id, apiKey: apiKey)) } catch {
+                    if Task.isCancelled { throw CancellationError() }
+                    offline += 1
+                    if offline > maxOfflinePolls { throw GeminiError.network(error.localizedDescription) }
+                    continue
+                }
+                offline = 0
+                if s == 429 || s >= 500 { continue }       // checking is busy; the job itself goes on
+                guard s == 200, let job = try? JSONSerialization.jsonObject(with: b) as? [String: Any] else {
+                    return .failed(status: s, body: errorBody(b))
+                }
+                switch job["status"] as? String {
+                case "completed", "incomplete": return .text(outputText(of: job))
+                case "failed": return jobFailure(job)
+                case "cancelled": throw CancellationError()
+                default: continue
+                }
+            }
+        } catch {
+            if Task.isCancelled || error is CancellationError {
+                let cancel = jobRequest(id, apiKey: apiKey, cancel: true)
+                Task.detached { _ = try? await body(send, cancel) }
+            }
+            throw error
+        }
+        Task.detached { _ = try? await body(send, jobRequest(id, apiKey: apiKey, cancel: true)) }
+        return .failed(status: 408, body: Data(#"{"error":{"code":408,"message":"Gemini took more than 15 minutes. Try again later, or tap along with the video."}}"#.utf8))
+    }
+
+    /// The answer's text: the "model_output" steps of a finished job.
+    private static func outputText(of job: [String: Any]) -> String {
+        if let text = job["output_text"] as? String { return text }
+        return (job["steps"] as? [[String: Any]] ?? [])
+            .filter { $0["type"] as? String == "model_output" }
+            .flatMap { $0["content"] as? [[String: Any]] ?? [] }
+            .compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }
+            .joined()
+    }
+
+    /// A failed job as an HTTP-style error, so the usual retry rules apply: over a limit → 429,
+    /// Google busy → 503, anything else → shown as it is.
+    private static func jobFailure(_ job: [String: Any]) -> Reply {
+        let error = (job["errors"] as? [[String: Any]])?.first ?? [:]
+        let code = (error["code"] as? String ?? "").uppercased()
+        let message = error["message"] as? String ?? "The job failed."
+        let status = code.contains("RESOURCE_EXHAUSTED") || code.contains("429") ? 429
+            : ["UNAVAILABLE", "INTERNAL", "DEADLINE_EXCEEDED", "503", "500"].contains(where: code.contains) ? 503
+            : 400
+        let body = (try? JSONSerialization.data(withJSONObject: ["error": ["code": status, "message": message]])) ?? Data()
+        return .failed(status: status, body: body)
     }
 
     /// The models this key may call for `generateContent`, without the "models/" prefix.
@@ -340,6 +496,8 @@ enum GeminiProgress: Equatable {
     case asking(model: String)
     case found(Int)
     case waiting(seconds: Double)
+    /// The work is running as a job on Google's side.
+    case onGooglesSide
 }
 
 /// The waiting screen's state: which model is being asked and one line on how it's going.
@@ -347,12 +505,14 @@ struct GeminiWaitStatus: Equatable {
     var model: String?
     var found = 0
     var retryAt: Date?
+    var onGooglesSide = false
 
     mutating func apply(_ progress: GeminiProgress, now: Date = .now) {
         switch progress {
-        case .asking(let m): model = m; found = 0; retryAt = nil
+        case .asking(let m): model = m; found = 0; retryAt = nil; onGooglesSide = false
         case .found(let n): found = n
         case .waiting(let seconds): retryAt = now.addingTimeInterval(seconds)
+        case .onGooglesSide: onGooglesSide = true
         }
     }
 
@@ -360,6 +520,7 @@ struct GeminiWaitStatus: Equatable {
         if let retryAt {
             return "Gemini is busy. Trying again in \(max(0, Int(retryAt.timeIntervalSince(now).rounded(.up)))) s"
         }
+        if onGooglesSide { return "Running on Google's side: it carries on if the phone locks" }
         guard found > 0 else { return nil }
         return found == 1 ? "Found 1 exercise so far" : "Found \(found) exercises so far"
     }

@@ -347,17 +347,69 @@ struct GeminiTests {
     }
 
     enum Reply { case ok, fail(Int, Data), lines([String]) }
+    /// A background job: refused at creation (the model can't run one), or created and then
+    /// answering each poll in turn.
+    enum Job { case unsupported, createFails(Int, Data), runs([Poll]) }
+    enum Poll { case running, done(String), failed(code: String, message: String), offline }
 
-    /// A fake Gemini: the model list, then one reply per request; records the models asked and the waits.
+    /// A fake Gemini: the model list, background jobs, then one streamed reply per request;
+    /// records the models asked, the waits, the polls and any cancel.
     private final class FakeGemini {
         var asked: [String] = []
+        var jobsStarted: [String] = []
         var waits: [Double] = []
+        var polls = 0
+        var cancelled: [String] = []
+        var createBodies: [[String: Any]] = []
         let models: [String]
         let reply: (String, Int) -> Reply      // model, how many times it has been asked (1 = first)
-        init(models: [String], reply: @escaping (String, Int) -> Reply) { self.models = models; self.reply = reply }
+        let job: (String, Int) -> Job
+        private var running: [Poll] = []
+        init(models: [String], reply: @escaping (String, Int) -> Reply = { _, _ in .ok },
+             job: @escaping (String, Int) -> Job = { _, _ in .unsupported }) {
+            self.models = models; self.reply = reply; self.job = job
+        }
 
         func send(_ req: URLRequest) async throws -> (status: Int, lines: AsyncThrowingStream<String, Error>) {
+            #expect(req.value(forHTTPHeaderField: "x-goog-api-key") == "K")
+            #expect(req.url?.query?.contains("K") != true)
+            let url = req.url!.absoluteString
             let path = req.url!.lastPathComponent
+            if url.hasSuffix("/interactions") {
+                let body = try JSONSerialization.jsonObject(with: req.httpBody!) as! [String: Any]
+                createBodies.append(body)
+                let model = body["model"] as! String
+                jobsStarted.append(model)
+                switch job(model, jobsStarted.filter { $0 == model }.count) {
+                case .unsupported:
+                    let bad = Self.json(["error": ["code": 400, "message": "Background mode is not supported for this model."]])
+                    return (400, Self.lines([bad]))
+                case .createFails(let status, let data): return (status, Self.lines([String(decoding: data, as: UTF8.self)]))
+                case .runs(let polls):
+                    running = polls
+                    return (200, Self.lines([Self.json(["id": "job-\(jobsStarted.count)", "status": "in_progress"])]))
+                }
+            }
+            if url.hasSuffix("/cancel") {
+                cancelled.append(req.url!.deletingLastPathComponent().lastPathComponent)
+                return (200, Self.lines(["{}"]))
+            }
+            if url.contains("/interactions/") {
+                polls += 1
+                let poll = running.isEmpty ? .running : running.removeFirst()
+                switch poll {
+                case .offline: throw URLError(.networkConnectionLost)
+                case .running: return (200, Self.lines([Self.json(["id": path, "status": "in_progress"])]))
+                case .done(let text):
+                    return (200, Self.lines([Self.json(["id": path, "status": "completed", "steps": [
+                        ["type": "thought", "summary": [["type": "text", "text": "Looking"]]],
+                        ["type": "model_output", "content": [["type": "text", "text": text]]],
+                    ]])]))
+                case .failed(let code, let message):
+                    return (200, Self.lines([Self.json(["id": path, "status": "failed",
+                                                        "errors": [["code": code, "message": message]]])]))
+                }
+            }
             if path == "models" { return (200, Self.lines([String(decoding: GeminiTests.list(models), as: UTF8.self)])) }
             let model = path.replacingOccurrences(of: ":streamGenerateContent", with: "")
             asked.append(model)
@@ -367,7 +419,13 @@ struct GeminiTests {
             case .fail(let status, let body): return (status, Self.lines([String(decoding: body, as: UTF8.self)]))
             }
         }
-        func sleep(_ seconds: Double) async throws { waits.append(seconds) }
+        func sleep(_ seconds: Double) async throws {
+            waits.append(seconds)
+            try await Task.sleep(for: .milliseconds(2))      // real time passes, so a cancel can land
+        }
+        static func json(_ o: [String: Any]) -> String {
+            String(decoding: try! JSONSerialization.data(withJSONObject: o), as: UTF8.self)
+        }
         static func lines(_ l: [String]) -> AsyncThrowingStream<String, Error> {
             AsyncThrowingStream { c in l.forEach { c.yield($0) }; c.finish() }
         }
@@ -378,6 +436,88 @@ struct GeminiTests {
         try await GeminiTimelineClient.fetchDraft(videoID: "cbKkB3POqaY", apiKey: "K", model: model, videoLength: 200,
                                                   fallbackTitle: "x", send: fake.send, sleep: fake.sleep,
                                                   onProgress: onProgress)
+    }
+
+    // MARK: Background jobs: Google keeps working even if the phone drops the connection.
+
+    @Test func runsAsABackgroundJobOnGooglesSide() async throws {
+        let fake = FakeGemini(models: [], job: { _, _ in .runs([.running, .running, .done(Self.okInner)]) })
+        var events: [GeminiProgress] = []
+        let draft = try await fetch(fake) { events.append($0) }
+        #expect(draft.items.map(\.name) == ["Squats", "Lunges"])
+        #expect(fake.jobsStarted == ["gemini-3-flash-preview"])
+        #expect(fake.asked.isEmpty)                            // no streamed request needed
+        #expect(fake.polls == 3)
+        #expect(fake.waits == [5, 5, 5])                       // a poll every 5 s
+        #expect(events.contains(.onGooglesSide))
+    }
+
+    @Test func theBackgroundJobAsksForTheVideoAndAJSONPlan() async throws {
+        let fake = FakeGemini(models: [], job: { _, _ in .runs([.done(Self.okInner)]) })
+        _ = try await fetch(fake)
+        let body = try #require(fake.createBodies.first)
+        #expect(body["background"] as? Bool == true)
+        #expect(body["model"] as? String == "gemini-3-flash-preview")
+        let input = try #require(body["input"] as? [[String: Any]])
+        let video = try #require(input.first { $0["type"] as? String == "video" })
+        #expect(video["uri"] as? String == "https://www.youtube.com/watch?v=cbKkB3POqaY")
+        #expect(video["resolution"] as? String == "low")
+        let processing = try #require(video["processing"] as? [String: Any])
+        #expect(processing["type"] as? String == "static")
+        #expect(processing["fps"] as? Double == 0.5)
+        #expect(input.contains { $0["type"] as? String == "text" })
+        let format = try #require(body["response_format"] as? [String: Any])
+        #expect(format["type"] as? String == "text")
+        #expect(format["mime_type"] as? String == "application/json")
+        #expect((format["schema"] as? [String: Any])?["type"] as? String == "object")
+    }
+
+    @Test func aDroppedConnectionWhilePollingDoesntLoseTheJob() async throws {
+        let fake = FakeGemini(models: [], job: { _, _ in .runs([.running, .offline, .offline, .done(Self.okInner)]) })
+        let draft = try await fetch(fake)
+        #expect(draft.items.count == 2)
+        #expect(fake.jobsStarted.count == 1)                   // the same job, not a new one
+    }
+
+    @Test func aModelThatCantRunInTheBackgroundIsStreamedInstead() async throws {
+        let fake = FakeGemini(models: [], job: { _, _ in .unsupported })
+        _ = try await fetch(fake)
+        #expect(fake.jobsStarted == ["gemini-3-flash-preview"])
+        #expect(fake.asked == ["gemini-3-flash-preview"])
+    }
+
+    @Test func aJobThatFailsBecauseGoogleIsBusyIsStartedAgainAfterAWait() async throws {
+        let fake = FakeGemini(models: [], job: { _, n in
+            n == 1 ? .runs([.failed(code: "UNAVAILABLE", message: "The model is overloaded.")]) : .runs([.done(Self.okInner)])
+        })
+        _ = try await fetch(fake)
+        #expect(fake.jobsStarted == ["gemini-3-flash-preview", "gemini-3-flash-preview"])
+        #expect(fake.waits == [5, 5, 5])                        // poll, the busy wait, poll
+    }
+
+    @Test func aJobOverTheLimitMovesToAnotherModel() async throws {
+        let fake = FakeGemini(models: ["gemini-3-flash-preview", "gemini-3.5-flash-lite"], job: { m, _ in
+            m == "gemini-3-flash-preview"
+                ? .createFails(429, Self.overLimit(perDay: true))
+                : .runs([.done(Self.okInner)])
+        })
+        _ = try await fetch(fake)
+        #expect(fake.jobsStarted == ["gemini-3-flash-preview", "gemini-3.5-flash-lite"])
+    }
+
+    @Test func aJobThatFailsForAnotherReasonSaysWhy() async {
+        let fake = FakeGemini(models: [], job: { _, _ in .runs([.failed(code: "INVALID_ARGUMENT", message: "Video is private.")]) })
+        await #expect(throws: GeminiError.api("Video is private.")) { try await fetch(fake) }
+    }
+
+    @Test func cancellingStopsTheJobOnGooglesSide() async throws {
+        let fake = FakeGemini(models: [], job: { _, _ in .runs([]) })      // never finishes
+        let task = Task { try await fetch(fake) }
+        try await Task.sleep(for: .milliseconds(50))
+        task.cancel()
+        _ = await task.result
+        try await Task.sleep(for: .milliseconds(50))               // the cancel is sent on its own
+        #expect(fake.cancelled == ["job-1"])
     }
 
     @Test func readsAStreamedAnswerAndCountsExercisesAsTheyArrive() async throws {
@@ -492,6 +632,8 @@ struct GeminiTests {
         #expect(s.line(now: now.addingTimeInterval(3)) == "Gemini is busy. Trying again in 12 s")
         s.apply(.asking(model: "gemini-3.8-flash"), now: now)
         #expect(s.line(now: now) == nil)           // a fresh request starts from nothing
+        s.apply(.onGooglesSide, now: now)
+        #expect(s.line(now: now) == "Running on Google's side: it carries on if the phone locks")
         #expect(s.model == "gemini-3.8-flash")
     }
 }
