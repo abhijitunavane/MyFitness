@@ -297,16 +297,7 @@ struct GeminiTests {
         let names = ["models/gemini-2.5-pro", "models/gemini-2.5-flash", "models/gemini-3-flash-preview",
                      "models/embedding-001", "models/gemini-2.0-flash"]
         #expect(GeminiTimelineClient.preferredModel(from: names) == "gemini-3-flash-preview")
-        #expect(GeminiTimelineClient.preferredModel(from: []) == "gemini-flash-lite-latest")
-    }
-
-    @Test func prefersFlashLiteForItsBiggerFreeAllowance() {
-        // Free tier: Flash-Lite allows 500 requests a day, full Flash only 20.
-        let names = ["gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-flash-lite-latest",
-                     "gemini-3.6-flash", "gemini-3.8-flash-tts"]
-        #expect(GeminiTimelineClient.preferredModel(from: names) == "gemini-3.5-flash-lite")
-        #expect(GeminiTimelineClient.rankedModels(from: names) ==
-                ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-lite-latest", "gemini-3.8-flash", "gemini-3.6-flash"])
+        #expect(GeminiTimelineClient.preferredModel(from: []) == "gemini-flash-latest")
     }
 
     private static let busy = try! JSONSerialization.data(withJSONObject: ["error": [
@@ -339,7 +330,7 @@ struct GeminiTests {
             return "data: " + String(decoding: json, as: UTF8.self)
         }
     }
-    private static let okInner = #"{"exercises":[{"name":"Squats","start":15,"end":55},{"name":"Lunges","start":65,"end":105}]}"#
+    private static let okInner = #"{"blocks":[{"name":"Round 1","start":"0:15","workSeconds":40,"restSeconds":10,"exercises":["Squats","Lunges"]}]}"#
     private static func list(_ names: [String]) -> Data {
         try! JSONSerialization.data(withJSONObject: ["models": names.map {
             ["name": "models/\($0)", "supportedGenerationMethods": ["generateContent"]]
@@ -431,9 +422,9 @@ struct GeminiTests {
         }
     }
 
-    private func fetch(_ fake: FakeGemini, model: String = "gemini-3-flash-preview",
+    private func fetch(_ fake: FakeGemini, model: String = "gemini-3-flash-preview", videoLength: Double = 200,
                        onProgress: @MainActor (GeminiProgress) -> Void = { _ in }) async throws -> TimelineDraft {
-        try await GeminiTimelineClient.fetchDraft(videoID: "cbKkB3POqaY", apiKey: "K", model: model, videoLength: 200,
+        try await GeminiTimelineClient.fetchDraft(videoID: "cbKkB3POqaY", apiKey: "K", model: model, videoLength: videoLength,
                                                   fallbackTitle: "x", send: fake.send, sleep: fake.sleep,
                                                   onProgress: onProgress)
     }
@@ -470,6 +461,39 @@ struct GeminiTests {
         #expect(format["type"] as? String == "text")
         #expect(format["mime_type"] as? String == "application/json")
         #expect((format["schema"] as? [String: Any])?["type"] as? String == "object")
+    }
+
+    @Test func ifTwoClipsOfOneVideoAreRefusedTheWholeVideoIsSent() async throws {
+        let fake = FakeGemini(models: [], job: { _, n in n == 1 ? .unsupported : .runs([.done(Self.okInner)]) })
+        let draft = try await fetch(fake, videoLength: 1699)
+        #expect(draft.items.count == 2)
+        func videos(_ body: [String: Any]) -> Int {
+            (body["input"] as? [[String: Any]] ?? []).filter { $0["type"] as? String == "video" }.count
+        }
+        #expect(fake.createBodies.map(videos) == [2, 1])
+        #expect(fake.asked.isEmpty)
+    }
+
+    @Test func aRefusedSplitIsntTriedAgainForThatModel() async throws {
+        let fake = FakeGemini(models: [], job: { _, n in
+            switch n {
+            case 1: .unsupported                                                   // the two clips
+            case 2: .runs([.failed(code: "UNAVAILABLE", message: "Overloaded.")])  // whole video, busy
+            default: .runs([.done(Self.okInner)])
+            }
+        })
+        _ = try await fetch(fake, videoLength: 1699)
+        func videos(_ body: [String: Any]) -> Int {
+            (body["input"] as? [[String: Any]] ?? []).filter { $0["type"] as? String == "video" }.count
+        }
+        #expect(fake.createBodies.map(videos) == [2, 1, 1])
+    }
+
+    @Test func aModelThatCantRunAJobAtAllIsStreamedAfterBothTries() async throws {
+        let fake = FakeGemini(models: [], job: { _, _ in .unsupported })
+        _ = try await fetch(fake, videoLength: 1699)
+        #expect(fake.jobsStarted.count == 2)
+        #expect(fake.asked == ["gemini-3-flash-preview"])
     }
 
     @Test func aDroppedConnectionWhilePollingDoesntLoseTheJob() async throws {

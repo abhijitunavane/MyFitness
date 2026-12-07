@@ -25,8 +25,9 @@ enum GeminiError: Error, Equatable, LocalizedError {
 /// Asks Google Gemini to watch a public YouTube video and list its exercises with timings.
 /// The user's own API key is sent in a header, never in the URL, and is never logged.
 enum GeminiTimelineClient {
-    /// Flash-Lite: its free allowance is 500 requests a day, against 20 for full Flash.
-    static let defaultModel = "gemini-flash-lite-latest"
+    /// Full Flash reads on-screen timers and names more reliably than Flash-Lite. Its free
+    /// allowance is smaller (20 requests a day against 500), so Lite takes over when it runs out.
+    static let defaultModel = "gemini-flash-latest"
     private static let base = "https://generativelanguage.googleapis.com/v1beta/"
 
     static func request(videoID: String, apiKey: String, model: String) throws -> URLRequest {
@@ -63,38 +64,58 @@ enum GeminiTimelineClient {
     }
 
     static let prompt = """
-    This is a follow-along workout video. List every exercise interval in the order they happen.
-    For each one give its name as the instructor or the on-screen text says it (add R or L for a \
-    one-sided exercise), the second of the video where the exercise starts and the second where it \
-    ends. Times are seconds from the start of the video; use the on-screen timer if there is one. \
-    Leave out the intro, rests, water breaks and the outro: list only the work intervals. Give \
-    each exercise a block name such as "Warm-up", "Round 1", "Round 2" or "Cool-down". Also say \
-    whether the workout uses dumbbells, and give a short title for the workout.
+    This is a follow-along workout video. Describe how it is built, as blocks. A block is a run of \
+    exercises with the same rhythm: every exercise lasts the same time with the same rest between. \
+    Start a new block wherever that rhythm changes or there is a longer break, for example \
+    "Warm-up", "Round 1", "Set 2", "Cool-down". The cool-down is always its own block.
+    For each block give:
+    - name: the block's name.
+    - start: the moment in the video (M:SS, the video's own playback time, not an on-screen \
+    countdown) when the block's first exercise begins.
+    - breakBeforeSeconds: the rest just before the block's first exercise.
+    - workSeconds: how long each exercise lasts. Read it from the on-screen countdown if there is one.
+    - restSeconds: the rest between exercises inside the block; 0 if they follow straight on.
+    - exercises: every exercise in order, named as the instructor or the on-screen text says it \
+    (add R or L for a one-sided exercise). If exercises repeat in a later round, list them again there.
+    Leave out the intro, rests, water breaks and the outro. Also say whether the workout uses \
+    dumbbells, and give a short title for the workout.
     """
 
+    /// The answer's shape for the streamed request (Gemini's own schema form).
     static let schema: [String: Any] = [
         "type": "OBJECT",
         "properties": [
             "title": ["type": "STRING"],
             "usesDumbbells": ["type": "BOOLEAN"],
-            "exercises": [
+            "blocks": [
                 "type": "ARRAY",
                 "items": [
                     "type": "OBJECT",
                     "properties": [
                         "name": ["type": "STRING"],
-                        "block": ["type": "STRING"],
-                        "start": ["type": "NUMBER"],
-                        "end": ["type": "NUMBER"],
+                        "start": ["type": "STRING"],
+                        "breakBeforeSeconds": ["type": "NUMBER"],
+                        "workSeconds": ["type": "NUMBER"],
+                        "restSeconds": ["type": "NUMBER"],
+                        "exercises": ["type": "ARRAY", "items": ["type": "STRING"]],
                     ],
-                    "required": ["name", "start", "end"],
+                    "required": ["name", "workSeconds", "restSeconds", "exercises"],
                 ],
             ],
         ],
-        "required": ["exercises"],
+        "required": ["blocks"],
     ]
 
     private struct Answer: Decodable {
+        struct Block: Decodable {
+            let name: String?
+            let start: String?
+            let breakBeforeSeconds: Double?
+            let workSeconds: Double
+            let restSeconds: Double?
+            let exercises: [String]
+        }
+        /// The older answer: each exercise with its own times.
         struct Exercise: Decodable {
             let name: String
             let block: String?
@@ -103,7 +124,8 @@ enum GeminiTimelineClient {
         }
         let title: String?
         let usesDumbbells: Bool?
-        let exercises: [Exercise]
+        let blocks: [Block]?
+        let exercises: [Exercise]?
     }
 
     /// Reads Gemini's reply. Exercises without a name or with no length are dropped.
@@ -123,8 +145,15 @@ enum GeminiTimelineClient {
 
     /// Reads the JSON plan Gemini wrote.
     static func draft(fromText text: String, videoID: String, videoLength: Double, fallbackTitle: String) throws -> TimelineDraft {
-        guard let answer = try? JSONDecoder().decode(Answer.self, from: Data(text.utf8)) else { throw GeminiError.unreadable }
-        let items = answer.exercises.compactMap { e -> DraftItem? in
+        guard let answer = try? JSONDecoder().decode(Answer.self, from: Data(text.utf8)),
+              answer.blocks != nil || answer.exercises != nil else { throw GeminiError.unreadable }
+        // Blocks: the times are worked out here. Not cut at the video's end, so a plan that
+        // doesn't fit shows up as a problem in the editor.
+        let blocks = (answer.blocks ?? []).map {
+            PlanBlock(name: $0.name ?? "", start: $0.start.flatMap { Double(clock: $0) }, breakBefore: $0.breakBeforeSeconds,
+                      work: $0.workSeconds, rest: $0.restSeconds ?? 0, exercises: $0.exercises)
+        }
+        let items = answer.blocks != nil ? PlanBlock.layout(blocks) : (answer.exercises ?? []).compactMap { e -> DraftItem? in
             let name = e.name.trimmingCharacters(in: .whitespacesAndNewlines)
             let end = videoLength > 0 ? min(e.end, videoLength) : e.end
             guard !name.isEmpty, e.start >= 0, end > e.start else { return nil }
@@ -138,7 +167,7 @@ enum GeminiTimelineClient {
     }
 
     /// Used when the key's model list can't be read.
-    static let fallbackModels = ["gemini-flash-lite-latest", "gemini-flash-latest"]
+    static let fallbackModels = ["gemini-flash-latest", "gemini-flash-lite-latest"]
     /// At most this many requests for one video, so a bad day doesn't take ages or use up the
     /// free allowance.
     static let maxAttempts = 5
@@ -215,10 +244,20 @@ enum GeminiTimelineClient {
                 return .failed(status: error["code"] as? Int ?? 500, body: payload)
             }
             text += self.text(of: json)
-            let count = text.components(separatedBy: "\"name\"").count - 1
+            let count = exercisesSoFar(in: text)
             if count != found { found = count; await onFound(count) }
         }
         return .text(text)
+    }
+
+    /// How many exercise names a partly written answer holds so far: the strings in each
+    /// "exercises" list.
+    static func exercisesSoFar(in text: String) -> Int {
+        text.components(separatedBy: "\"exercises\"").dropFirst().reduce(0) { count, part in
+            guard let open = part.firstIndex(of: "[") else { return count }
+            let list = part[part.index(after: open)...].prefix { $0 != "]" }
+            return count + list.split(separator: "\"", omittingEmptySubsequences: false).count / 2
+        }
     }
 
     /// The streaming endpoint may wrap an error in a list; this unwraps it.
@@ -241,13 +280,14 @@ enum GeminiTimelineClient {
         var others: [String]?
         var retries = 0
         var streamOnly: Set<String> = []        // models that refused a background job
+        var wholeOnly: Set<String> = []         // models that refused the video as two clips
         for attempt in 1...maxAttempts {
             await onProgress(.asking(model: model))
             let reply: Reply
             do {
                 if !streamOnly.contains(model),
                    let job = try await backgroundJob(videoID: videoID, apiKey: apiKey, model: model,
-                                                     send: send, sleep: sleep, onProgress: onProgress) {
+                                                     videoLength: videoLength, wholeOnly: &wholeOnly, send: send, sleep: sleep, onProgress: onProgress) {
                     reply = job
                 } else {
                     streamOnly.insert(model)
@@ -299,28 +339,46 @@ enum GeminiTimelineClient {
     /// Checks in a row that may fail (no signal, the app asleep) before giving up on the job.
     static let maxOfflinePolls = 36
 
-    /// The request that starts a background job: the video at a low resolution, one frame every
-    /// 2 s, and the plan back as JSON.
-    static func interactionRequest(videoID: String, apiKey: String, model: String) throws -> URLRequest {
+    /// The first part of a video, seen every second at high resolution: where the rhythm, the
+    /// countdown and the first start are read.
+    static let sharpSeconds: Double = 180
+
+    /// The request that starts a background job, with the plan back as JSON. A video longer than
+    /// the sharp part (by a minute or more) goes as two clips: the start every second at high
+    /// resolution, the rest a frame every 2 s at low resolution. Otherwise, or with `split` off,
+    /// the whole video goes at low resolution, a frame every 2 s.
+    static func interactionRequest(videoID: String, apiKey: String, model: String, videoLength: Double = 0,
+                                   split: Bool = true) throws -> URLRequest {
         guard isValidModel(model) else { throw GeminiError.badModel }
         var req = URLRequest(url: URL(string: base + "interactions")!)
         req.httpMethod = "POST"
         req.timeoutInterval = 60
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
+        let uri = VideoLink.watchURL(videoID).absoluteString
+        let cut = "\(Int(sharpSeconds))s"
+        let videos: [[String: Any]] = split && isSplit(videoLength) ? [
+            ["type": "video", "uri": uri, "resolution": "high",
+             "processing": ["type": "static", "start_offset": "0s", "end_offset": cut, "fps": 1]],
+            ["type": "text", "text": "The next clip is the same video, continuing from \(Int(sharpSeconds) / 60):00. "
+                + "Give every time counted from the start of the whole video, not from the start of a clip."],
+            ["type": "video", "uri": uri, "resolution": "low",
+             "processing": ["type": "static", "start_offset": cut, "fps": 0.5]],
+        ] : [
+            ["type": "video", "uri": uri, "resolution": "low", "processing": ["type": "static", "fps": 0.5]],
+        ]
         let body: [String: Any] = [
             "model": model,
             "background": true,
-            "input": [
-                ["type": "video", "uri": VideoLink.watchURL(videoID).absoluteString, "resolution": "low",
-                 "processing": ["type": "static", "fps": 0.5]],
-                ["type": "text", "text": prompt],
-            ],
+            "input": videos + [["type": "text", "text": prompt]],
             "response_format": ["type": "text", "mime_type": "application/json", "schema": jsonSchema],
         ]
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
         return req
     }
+
+    /// Whether a video this long is sent as two clips.
+    static func isSplit(_ videoLength: Double) -> Bool { videoLength >= sharpSeconds + 60 }
 
     /// `schema` in JSON Schema form, as the Interactions API takes it.
     static let jsonSchema: [String: Any] = [
@@ -328,21 +386,23 @@ enum GeminiTimelineClient {
         "properties": [
             "title": ["type": "string"],
             "usesDumbbells": ["type": "boolean"],
-            "exercises": [
+            "blocks": [
                 "type": "array",
                 "items": [
                     "type": "object",
                     "properties": [
                         "name": ["type": "string"],
-                        "block": ["type": "string"],
-                        "start": ["type": "number"],
-                        "end": ["type": "number"],
+                        "start": ["type": "string", "description": "M:SS of the video when the first exercise begins"],
+                        "breakBeforeSeconds": ["type": "number"],
+                        "workSeconds": ["type": "number"],
+                        "restSeconds": ["type": "number"],
+                        "exercises": ["type": "array", "items": ["type": "string"]],
                     ],
-                    "required": ["name", "start", "end"],
+                    "required": ["name", "workSeconds", "restSeconds", "exercises"],
                 ],
             ],
         ],
-        "required": ["exercises"],
+        "required": ["blocks"],
     ]
 
     private static func jobRequest(_ id: String, apiKey: String, cancel: Bool = false) -> URLRequest {
@@ -370,10 +430,20 @@ enum GeminiTimelineClient {
     /// Runs the request as a job on Google's side and checks on it every few seconds, so a dropped
     /// connection only means checking again. Nil when the model can't run a job (it's streamed
     /// instead). A cancel also stops the job.
-    private static func backgroundJob(videoID: String, apiKey: String, model: String, send: @escaping Send,
-                                      sleep: (Double) async throws -> Void,
+    /// `wholeOnly` holds the models that refused two clips, so they get the whole video next time.
+    private static func backgroundJob(videoID: String, apiKey: String, model: String, videoLength: Double,
+                                      wholeOnly: inout Set<String>,
+                                      send: @escaping Send, sleep: (Double) async throws -> Void,
                                       onProgress: @MainActor (GeminiProgress) -> Void) async throws -> Reply? {
-        let (status, created) = try await body(send, try interactionRequest(videoID: videoID, apiKey: apiKey, model: model))
+        let split = isSplit(videoLength) && !wholeOnly.contains(model)
+        var (status, created) = try await body(send, try interactionRequest(videoID: videoID, apiKey: apiKey, model: model,
+                                                                            videoLength: videoLength, split: split))
+        if status == 400, split {
+            // Two clips of one video may be refused: send it whole before giving up on a job.
+            wholeOnly.insert(model)
+            (status, created) = try await body(send, try interactionRequest(videoID: videoID, apiKey: apiKey, model: model,
+                                                                            videoLength: videoLength, split: false))
+        }
         if status == 400 { return nil }
         guard status == 200 else { return .failed(status: status, body: errorBody(created)) }
         guard let json = try? JSONSerialization.jsonObject(with: created) as? [String: Any],
@@ -460,23 +530,28 @@ enum GeminiTimelineClient {
         preferredModel(from: try await modelNames(apiKey: apiKey))
     }
 
-    /// Every "flash" model that can watch a video, best first: lite before full (free allowance of
-    /// 500 requests a day against 20), then newest version, then stable before preview.
+    /// Every "flash" model that can watch a video, best first: the newest full Flash (it reads
+    /// timers most reliably), then the Lite models (500 free requests a day, so they take over
+    /// when full Flash's 20 run out), then older full Flash models, which likely have the same
+    /// small allowance. Within each group: newest version, then stable before preview.
     static func rankedModels(from names: [String]) -> [String] {
         let excluded = ["image", "tts", "live", "audio", "embedding", "thinking", "8b"]
         func version(_ name: String) -> Double {
             Double(name.dropFirst("gemini-".count).prefix { $0.isNumber || $0 == "." }) ?? 0
         }
-        return names
+        let sorted = names
             .map { $0.hasPrefix("models/") ? String($0.dropFirst(7)) : $0 }
             .filter { $0.hasPrefix("gemini-") && $0.contains("flash") && !excluded.contains(where: $0.contains) }
             .sorted { a, b in
-                if a.contains("lite") != b.contains("lite") { return a.contains("lite") }
                 let (va, vb) = (version(a), version(b))
                 if va != vb { return va > vb }
+                if a.contains("lite") != b.contains("lite") { return !a.contains("lite") }
                 if a.contains("preview") != b.contains("preview") { return !a.contains("preview") }
                 return a < b
             }
+        guard let best = sorted.first(where: { !$0.contains("lite") }) else { return sorted }
+        let rest = sorted.filter { $0 != best }
+        return [best] + rest.filter { $0.contains("lite") } + rest.filter { !$0.contains("lite") }
     }
 
     /// The best model for this job from the key's list (see `rankedModels`), else the alias.

@@ -104,6 +104,15 @@ Follow-ups:
 - [ ] **Later (needs the App Group, may not work on the free account):** iPhone home and lock screen
       widgets, the watch complication and Smart Stack, and Siri ("log a bottle").
 
+## Gemini import by blocks (built 7 Dec 2026)
+Gemini now returns blocks (start M:SS, work, rest, exercise names) and the app works out every time.
+Long videos go as two clips: the first 3 min every second at high resolution, the rest at low.
+Full Flash is asked first (20 free a day), then Lite.
+- [ ] Import `UItWltVZZmE` (Chloe Ting: 0 s rest inside a set, 30 s between sets) and check the starts against the video.
+- [ ] Import `gUpwkTsvAMs` (50/10 work, then a 30/10 cool-down) and check the cool-down starts on time.
+- [ ] Check whether Google accepts two clips of one video, or the import falls back to the whole video (slower but fine).
+- [ ] Still to do: a one-tap "shift everything" in the editor (tap when the first exercise starts). Needs a design first.
+
 ## Housekeeping
 - [x] Repo: https://github.com/abhijitunavane/MyFitness (public), `main` and `scaffold-v1` pushed 6 Dec 2026.
 - [x] `.claude/` (the code-reviewer skill) is in the repo; `.claude/settings.local.json` is ignored.

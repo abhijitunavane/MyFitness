@@ -106,6 +106,50 @@ struct TimelineDraft: Hashable {
     }
 }
 
+/// A part of a workout with one rhythm: each exercise lasts `work` seconds with `rest` seconds
+/// between. Gemini reads these; `layout` works out every start, so one misread second can't put
+/// the whole plan out.
+struct PlanBlock: Equatable {
+    var name: String
+    /// When the block's first exercise starts, in seconds into the video.
+    var start: Double?
+    /// The break before the first exercise, used when `start` is missing or impossible.
+    var breakBefore: Double?
+    var work: Double
+    var rest: Double
+    var exercises: [String]
+
+    /// The exercises, block after block. A block starts at its own start unless that would overlap
+    /// the block before; then it follows that block after its break (or, if none is given, after
+    /// the usual rest). Blocks with no length and exercises with no name are left out.
+    static func layout(_ blocks: [PlanBlock]) -> [DraftItem] {
+        var items: [DraftItem] = []
+        var end: Double?            // where the last exercise so far ends
+        var lastRest: Double = 0
+        for block in blocks {
+            guard block.work.isFinite, block.work > 0 else { continue }
+            let rest = block.rest.isFinite ? max(block.rest, 0) : 0
+            let names = block.exercises.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            guard !names.isEmpty else { continue }
+            let breakBefore = block.breakBefore.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
+            var time: Double
+            if let start = block.start, start.isFinite, start >= (end ?? 0) {
+                time = start
+            } else {
+                time = (end ?? 0) + (breakBefore ?? (end == nil ? 0 : lastRest))
+            }
+            let label = block.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            for name in names {
+                items.append(DraftItem(name: name, start: time, duration: block.work, block: label.isEmpty ? "Workout" : label))
+                end = time + block.work
+                time += block.work + rest
+            }
+            lastRest = rest
+        }
+        return items
+    }
+}
+
 /// Tap-along: while the video plays, the user taps Exercise when one starts and Rest when it
 /// stops. Each exercise runs from its tap to the next tap.
 struct TapAlongRecorder {
