@@ -73,3 +73,82 @@ struct PhoneAskTests {
         #expect(!ask.isWaiting(for: "a", at: t0.addingTimeInterval(PhoneAsk.shownFor + 1)))
     }
 }
+
+/// The phone's workout sheet for the watch, Siri or a notification: every opening is a fresh
+/// sheet (so it starts the player even for the same video), and one already up closes first.
+@Suite("Workout sheet queue")
+struct WorkoutSheetQueueTests {
+    @Test func opensAtOnceWhenNothingIsShowing() {
+        var q = WorkoutSheetQueue<String>()
+        q.open("a")
+        #expect(q.current?.item == "a")
+    }
+
+    @Test func theSameVideoAgainIsANewSheetNotTheOldOne() {
+        // After a workout the old sheet (its player already started once) is still up: it must
+        // close and a new one open, or the player never starts again.
+        var q = WorkoutSheetQueue<String>()
+        q.open("a")
+        let first = q.current?.id
+        q.open("a")
+        #expect(q.current == nil)                  // closing the old one first
+        q.dismissed()                              // SwiftUI says it has gone
+        #expect(q.current?.item == "a")
+        #expect(q.current?.id != first)
+    }
+
+    @Test func waitsForTheOldSheetToGoHoweverLongItTakes() {
+        var q = WorkoutSheetQueue<String>()
+        q.open("a")
+        q.open("b")
+        q.open("c")                                // asked again while the first is still closing
+        #expect(q.current == nil)
+        q.dismissed()
+        #expect(q.current?.item == "c")            // only the latest, once
+        q.dismissed()                              // a stray second report changes nothing
+        #expect(q.current?.item == "c")
+    }
+
+    @Test func closingTheSheetByHandLeavesNothingWaiting() {
+        var q = WorkoutSheetQueue<String>()
+        q.open("a")
+        q.closedByUser()
+        q.dismissed()
+        #expect(q.current == nil)
+        q.open("b")
+        #expect(q.current?.item == "b")
+    }
+
+    @Test func ifTheOldSheetNeverReportsGoingTheNewOneOpensAnyway() {
+        var q = WorkoutSheetQueue<String>()
+        q.open("a")
+        q.open("b")
+        q.stopWaiting(q.wait)
+        #expect(q.current?.item == "b")
+    }
+
+    @Test func anOldFallbackDoesntCutShortALaterWait() {
+        var q = WorkoutSheetQueue<String>()
+        q.open("a")
+        q.open("b")
+        let first = q.wait
+        q.dismissed()                              // b opens
+        q.open("c")                                // a second wait while b closes
+        q.stopWaiting(first)                       // the first wait's fallback fires late
+        #expect(q.current == nil)                  // still waiting for b to go
+        q.dismissed()
+        #expect(q.current?.item == "c")
+    }
+
+    @Test func knowsWhichVideoIsUpOrOnItsWay() {
+        var q = WorkoutSheetQueue<String>()
+        #expect(q.upcoming == nil)
+        q.open("a")
+        #expect(q.upcoming == "a")
+        q.open("b")
+        #expect(q.upcoming == "b")
+        q.dismissed()
+        q.closedByUser()
+        #expect(q.upcoming == nil)                 // closed by hand: asking again opens it
+    }
+}

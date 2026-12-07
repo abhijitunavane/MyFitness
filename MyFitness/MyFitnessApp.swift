@@ -25,8 +25,10 @@ struct MyFitnessApp: App {
             .tint(Theme.work)
             .preferredColorScheme(.dark)
             // A video the watch asked for: open it and start it.
-            .sheet(item: $router.requested) { timeline in
-                NavigationStack { WorkoutDetailView(timeline: timeline, startsAtOnce: true) }
+            .sheet(item: Binding(get: { router.sheet.current },
+                                 set: { if $0 == nil { router.sheetClosedByUser() } }),
+                   onDismiss: { router.sheetDismissed() }) { request in
+                NavigationStack { WorkoutDetailView(timeline: request.item, startsAtOnce: true) }
             }
             // Keep two weeks of reminders ahead, whenever the app comes back.
             // A video asked for from a notification opens once the app is fully in front.

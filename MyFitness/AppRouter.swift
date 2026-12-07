@@ -11,18 +11,21 @@ private let log = Logger(subsystem: "com.abhicodes.myfitness", category: "watch-
 final class AppRouter: NSObject, ObservableObject {
     static let shared = AppRouter()
 
-    /// The workout to show (and start) now.
-    @Published var requested: WorkoutTimeline?
+    /// The workout sheet: a fresh one (which starts its player) for every opening.
+    @Published private(set) var sheet = WorkoutSheetQueue<WorkoutTimeline>()
     /// Set by the player while it's open, so a request from the watch never replaces a workout.
-    var workoutInProgress = false
+    /// When it closes, asking again starts a new one at once.
+    var workoutInProgress = false {
+        didSet { if !workoutInProgress { shownAt = nil } }
+    }
     /// When the last workout screen was opened: for a few seconds after, a request for the same
     /// video is a repeat (a second tap, queued taps) while the player is still coming up.
     private var shownAt: Date?
 
-    /// The video whose screen is still coming up, if any.
+    /// The video whose screen is still coming up, if any (not once it's been closed).
     private var opening: String? {
         guard let shownAt, Date().timeIntervalSince(shownAt) < 10 else { return nil }
-        return requested?.videoID
+        return sheet.upcoming?.videoID
     }
     /// A video asked for while the app wasn't in front yet (a notification tap); opened by
     /// `openPending()` once it is.
@@ -81,37 +84,53 @@ final class AppRouter: NSObject, ObservableObject {
         show(timeline)
     }
 
-    /// Shows the workout, replacing one already shown (setting the same sheet twice shows nothing).
+    /// Shows the workout as a new sheet. One already up (after a workout, with its summary) is
+    /// closed first; the new one opens when SwiftUI says the old one has gone.
     private func show(_ timeline: WorkoutTimeline) {
         shownAt = Date()
-        guard requested != nil else { requested = timeline; return }
-        requested = nil
+        sheet.open(timeline)
+        guard sheet.isWaiting else { return }
+        let wait = sheet.wait
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(400))      // let the old sheet close first
-            self.requested = timeline
+            try? await Task.sleep(for: .seconds(2))     // in case the old one never reports going
+            self.sheet.stopWaiting(wait)
         }
     }
+
+    /// The sheet's onDismiss.
+    func sheetDismissed() { sheet.dismissed() }
+    /// The sheet was swiped away or closed from inside.
+    func sheetClosedByUser() { sheet.closedByUser() }
 }
 
 extension AppRouter: UNUserNotificationCenterDelegate {
+    // The completion-handler forms, with the handler called on the main thread: UIKit asserts
+    // (and the app crashed on a tap) when the async forms finish on a background thread.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
-                                            didReceive response: UNNotificationResponse) async {
-        guard let id = response.notification.request.content.userInfo[Self.videoIDKey] as? String else { return }
-        // The app is still coming forward here; the scene's phase going active opens it.
-        await MainActor.run {
-            self.pending.received(id)
-            self.openPending()
+                                            didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping () -> Void) {
+        let id = response.notification.request.content.userInfo[Self.videoIDKey] as? String
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                // The app may still be coming forward; the scene's phase going active opens it.
+                if let id { self.pending.received(id); self.openPending() }
+            }
+            completionHandler()
         }
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
-                                            willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+                                            willPresent notification: UNNotification,
+                                            withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         // The app is in front after all: open the workout instead of showing a banner.
-        guard let id = notification.request.content.userInfo[Self.videoIDKey] as? String else { return [.banner, .sound] }
-        await MainActor.run {
-            self.pending.received(id)
-            self.openPending()
+        let id = notification.request.content.userInfo[Self.videoIDKey] as? String
+        DispatchQueue.main.async {
+            guard let id else { completionHandler([.banner, .sound]); return }
+            MainActor.assumeIsolated {
+                self.pending.received(id)
+                self.openPending()
+            }
+            completionHandler([])
         }
-        return []
     }
 }

@@ -167,3 +167,60 @@ struct PendingOpen {
         return id
     }
 }
+
+/// One opening of the phone's workout sheet. A new id every time, so SwiftUI builds a fresh
+/// sheet (which starts its player) even when it's the same video as before.
+struct SheetRequest<Item>: Identifiable {
+    let id = UUID()
+    let item: Item
+}
+
+/// The phone's workout sheet opened for the watch, Siri or a notification. A sheet already up
+/// (say, after a workout, with its summary) is closed first, and the new one opens only once
+/// SwiftUI says the old one has gone: asking for both at once can leave the old one in place.
+struct WorkoutSheetQueue<Item> {
+    /// What the sheet shows; nil while nothing is up or the old one is closing.
+    private(set) var current: SheetRequest<Item>?
+    private var closing = false
+    private var waiting: Item?
+    /// Counts the waits for an old sheet to go, so a late fallback only ends its own wait.
+    private(set) var wait = 0
+
+    /// The sheet that's up, or else the one waiting to open.
+    var upcoming: Item? { current?.item ?? waiting }
+
+    mutating func open(_ item: Item) {
+        if current == nil, !closing {
+            current = SheetRequest(item: item)
+        } else {
+            if waiting == nil { wait += 1 }
+            waiting = item
+            if current != nil { current = nil; closing = true }
+        }
+    }
+
+    /// The sheet was swiped or closed from inside: nothing should follow it.
+    mutating func closedByUser() {
+        guard current != nil else { return }       // already closing on our own
+        closing = true
+        current = nil
+        waiting = nil
+    }
+
+    /// SwiftUI's onDismiss: the old sheet has gone, so a waiting one can open.
+    mutating func dismissed() {
+        closing = false
+        guard current == nil, let item = waiting else { return }
+        waiting = nil
+        current = SheetRequest(item: item)
+    }
+
+    /// In case the old sheet never reports going: open the waiting one anyway, if `wait` is
+    /// still the wait in progress.
+    mutating func stopWaiting(_ wait: Int) {
+        guard closing, waiting != nil, wait == self.wait else { return }
+        dismissed()
+    }
+
+    var isWaiting: Bool { waiting != nil }
+}
