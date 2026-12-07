@@ -3,10 +3,11 @@ import SwiftUI
 /// The watch's start screen, one idea per page, paged up and down with the Digital Crown:
 /// Today (one tap to start), Water, Other workouts, Walks.
 struct HomeView: View {
+    @Binding var page: Int
+    @Binding var asked: PhoneAsk?
     let openOnPhone: (String) -> Void
     let startTimer: (WorkoutTimeline) -> Void
     let startWalk: (Bool) -> Void
-    @State private var asked: String?
     @ObservedObject private var store = WorkoutStore.shared
     @ObservedObject private var planSettings = PlanSettings.shared
 
@@ -14,11 +15,13 @@ struct HomeView: View {
         // Re-read at each minute so Today moves on after midnight.
         TimelineView(.everyMinute) { context in
             let today = WatchToday(program: planSettings.program, workouts: store.all, on: context.date)
-            TabView {
-                todayPage(today)
-                WaterView()
-                otherWorkouts(today.others(store.all))
-                walks
+            // With a selection, a page stays put when its content changes (logging water) and
+            // comes back after a workout.
+            TabView(selection: $page) {
+                todayPage(today).tag(0)
+                WaterView().tag(1)
+                otherWorkouts(today.others(store.all)).tag(2)
+                walks.tag(3)
             }
             .tabViewStyle(.verticalPage)
         }
@@ -43,7 +46,7 @@ struct HomeView: View {
             Spacer(minLength: 0)
             switch today.start {
             case .video(let id):
-                bigButton(asked == id ? "Check iPhone" : "Start", note: roomy ? "video plays on iPhone" : nil,
+                bigButton(isAsking(id) ? "Check iPhone" : "Start", note: roomy ? "video plays on iPhone" : nil,
                           symbol: "play.fill") { ask(id) }
                 if let t = store.all.first(where: { $0.videoID == id }) {
                     // Small, so the page fits a 40 mm screen.
@@ -79,9 +82,18 @@ struct HomeView: View {
         .buttonStyle(.plain)
     }
 
+    private func isAsking(_ videoID: String) -> Bool { asked?.isWaiting(for: videoID, at: .now) == true }
+
     private func ask(_ videoID: String) {
+        guard !isAsking(videoID) else { return }      // asked already: don't send it again
         openOnPhone(videoID)
-        asked = videoID
+        let ask = PhoneAsk(videoID: videoID, at: .now)
+        asked = ask
+        // Back to Start after a while, in case the phone never opened it.
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(PhoneAsk.shownFor))
+            if asked == ask { asked = nil }
+        }
     }
 
     private func otherWorkouts(_ workouts: [WorkoutTimeline]) -> some View {
@@ -93,7 +105,7 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(t.title).font(.system(size: 15, weight: .semibold)).lineLimit(2)
                         HStack(spacing: 6) {
-                            pill(asked == t.videoID ? "Check" : "iPhone", symbol: "iphone") { ask(t.videoID) }
+                            pill(isAsking(t.videoID) ? "Check" : "iPhone", symbol: "iphone") { ask(t.videoID) }
                             pill("Timer", symbol: "timer") { startTimer(t) }
                         }
                     }

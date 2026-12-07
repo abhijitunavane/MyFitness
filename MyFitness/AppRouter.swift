@@ -13,6 +13,17 @@ final class AppRouter: NSObject, ObservableObject {
 
     /// The workout to show (and start) now.
     @Published var requested: WorkoutTimeline?
+    /// Set by the player while it's open, so a request from the watch never replaces a workout.
+    var workoutInProgress = false
+    /// When the last workout screen was opened: for a few seconds after, a request for the same
+    /// video is a repeat (a second tap, queued taps) while the player is still coming up.
+    private var shownAt: Date?
+
+    /// The video whose screen is still coming up, if any.
+    private var opening: String? {
+        guard let shownAt, Date().timeIntervalSince(shownAt) < 10 else { return nil }
+        return requested?.videoID
+    }
     /// A video asked for while the app wasn't in front yet (a notification tap); opened by
     /// `openPending()` once it is.
     private var pending = PendingOpen()
@@ -28,6 +39,10 @@ final class AppRouter: NSObject, ObservableObject {
     }
 
     func open(_ request: OpenVideoRequest) {
+        guard request.shouldOpen(now: Date(), workoutInProgress: workoutInProgress, showing: opening) else {
+            log.info("Not opening \(request.videoID, privacy: .public): stale, already showing, or a workout is playing")
+            return
+        }
         guard let timeline = WorkoutTimeline.find(request.videoID) else { return }
         log.info("Opening \(request.videoID, privacy: .public), app state \(UIApplication.shared.applicationState.rawValue)")
         if UIApplication.shared.applicationState == .active {
@@ -45,16 +60,30 @@ final class AppRouter: NSObject, ObservableObject {
         }
     }
 
-    /// Called when the app becomes active: opens a video asked for while it was coming forward.
-    func openPending() {
-        guard let id = pending.take(appIsActive: UIApplication.shared.applicationState == .active),
-              let timeline = WorkoutTimeline.find(id) else { return }
+    /// Opens a video asked for while the app was coming forward. `sceneIsActive`: the scene
+    /// says it's in front (UIApplication's own state can lag behind it).
+    func openPending(sceneIsActive: Bool = false) {
+        let active = sceneIsActive || UIApplication.shared.applicationState == .active
+        guard let id = pending.take(appIsActive: active), let timeline = WorkoutTimeline.find(id) else { return }
         log.info("Opening \(id, privacy: .public) from the notification")
+        // A sheet asked for in the same moment the app's first screen appears (a launch from the
+        // notification) can be dropped by SwiftUI: give the window a moment first.
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !self.workoutInProgress, self.opening != id else { return }
+            self.show(timeline)
+        }
+    }
+
+    /// Siri's "start today's workout": like a request from the watch, never over a playing workout.
+    func openFromSiri(_ timeline: WorkoutTimeline) {
+        guard !workoutInProgress, opening != timeline.videoID else { return }
         show(timeline)
     }
 
     /// Shows the workout, replacing one already shown (setting the same sheet twice shows nothing).
     private func show(_ timeline: WorkoutTimeline) {
+        shownAt = Date()
         guard requested != nil else { requested = timeline; return }
         requested = nil
         Task { @MainActor in

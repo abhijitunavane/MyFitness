@@ -59,15 +59,44 @@ extension WorkoutRecord {
 /// The watch asking the phone to open a video workout (the video plays on the phone).
 struct OpenVideoRequest: Equatable {
     let videoID: String
+    /// When the watch asked; a request queued while the phone was away can arrive much later.
+    let sentAt: Date
+
+    /// Older than this, a request is left alone: the moment has passed.
+    static let maxAge: TimeInterval = 120
 
     private static let key = "openVideo"
-    var message: [String: Any] { [Self.key: videoID] }
+    private static let sentAtKey = "openVideoSentAt"
+    var message: [String: Any] { [Self.key: videoID, Self.sentAtKey: sentAt.timeIntervalSinceReferenceDate] }
 
-    init(videoID: String) { self.videoID = videoID }
+    init(videoID: String, sentAt: Date = Date()) {
+        self.videoID = videoID
+        self.sentAt = sentAt
+    }
 
     init?(message: [String: Any]) {
         guard let id = message[Self.key] as? String else { return nil }
         videoID = id
+        // A watch app older than this field sent none: count it as just sent.
+        sentAt = (message[Self.sentAtKey] as? Double).map(Date.init(timeIntervalSinceReferenceDate:)) ?? Date()
+    }
+
+    /// Whether to open it now: not if it's stale, never over a workout already playing, and not
+    /// when this video's screen is already showing (either would close it and start again).
+    func shouldOpen(now: Date, workoutInProgress: Bool, showing: String? = nil) -> Bool {
+        !workoutInProgress && showing != videoID && now.timeIntervalSince(sentAt) <= Self.maxAge
+    }
+}
+
+/// The watch's "Check iPhone" after asking the phone to open a video, shown for a short while.
+struct PhoneAsk: Equatable {
+    static let shownFor: TimeInterval = 20
+
+    let videoID: String
+    let at: Date
+
+    func isWaiting(for videoID: String, at now: Date) -> Bool {
+        videoID == self.videoID && now.timeIntervalSince(at) <= Self.shownFor
     }
 }
 

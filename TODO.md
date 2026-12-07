@@ -91,6 +91,14 @@ Follow-ups:
 - [ ] **A drink on the watch** (home's Water page, or the third page during a workout): Today on the iPhone should show it within
       a few seconds, before Health sync brings the sample.
 - [ ] **Settings sync:** change a size or the goal on the phone; the watch should follow.
+- [ ] **Fixes of 7 Dec evening (on the devices):**
+  - Log water on the watch's Water page: it stays on that page, and Undo is right there.
+  - End a walk started from Walks, or a timer from Other workouts: the watch comes back to that page.
+  - Start on the watch: it shows "Check iPhone" for up to 20 s, then Start again. Tapping twice
+    no longer closes and reopens the workout on the iPhone, and nothing restarts after a workout ends.
+  - The "start the video your watch asked for" notification: tap it with the app in the background,
+    and again with the app closed. The workout should open both times. If not, check the `watch-sync`
+    log for "Opening … from the notification".
 - [ ] **Watch home pages:** the Digital Crown should page Today → Water → Other workouts → Walks (the
       simulator only paged with swipes). Start on Today should open the video on the iPhone.
 - [ ] **Later (needs the App Group, may not work on the free account):** iPhone home and lock screen

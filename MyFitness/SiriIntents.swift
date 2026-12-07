@@ -25,7 +25,7 @@ struct StartTodaysWorkoutIntent: AppIntent {
             let text = Program.current.todaySummary(on: Date(), records: WorkoutLog.shared.records)
             return .result(dialog: IntentDialog(stringLiteral: text))
         }
-        AppRouter.shared.requested = timeline
+        AppRouter.shared.openFromSiri(timeline)
         return .result(dialog: IntentDialog(stringLiteral: "Starting \(timeline.title)."))
     }
 }

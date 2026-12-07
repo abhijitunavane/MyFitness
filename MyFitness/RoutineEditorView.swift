@@ -9,10 +9,26 @@ struct RoutineEditorView: View {
         Form {
             Section {
                 ForEach(0..<7, id: \.self) { i in
-                    Picker(WeeklyRoutine.dayNames[i], selection: $plan.routine.days[i]) {
-                        ForEach(options(keeping: plan.routine.days[i]), id: \.self) { option in
-                            Label(option.title, systemImage: option.icon).tag(option)
+                    HStack(spacing: 12) {
+                        Text(WeeklyRoutine.dayNames[i])
+                        Spacer(minLength: 8)
+                        // A menu with our own label: the plain Picker wraps a long name onto a second line.
+                        Menu {
+                            Picker(WeeklyRoutine.dayNames[i], selection: $plan.routine.days[i]) {
+                                ForEach(options(keeping: plan.routine.days[i]), id: \.self) { option in
+                                    Label(option.title, systemImage: option.icon).tag(option)
+                                }
+                            }
+                        } label: {
+                            let day = plan.routine.days[i]
+                            HStack(spacing: 5) {
+                                Image(systemName: day.icon)
+                                Text(day.title).lineLimit(1).truncationMode(.tail)
+                                Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold))
+                            }
+                            .foregroundStyle(Theme.work)
                         }
+                        .accessibilityLabel("\(WeeklyRoutine.dayNames[i]): \(plan.routine.days[i].title)")
                     }
                 }
             } header: {

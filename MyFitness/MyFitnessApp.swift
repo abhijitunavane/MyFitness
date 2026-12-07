@@ -34,7 +34,7 @@ struct MyFitnessApp: App {
                 guard phase == .active else { return }
                 ReminderScheduler.shared.reschedule()
                 WaterReminders.shared.refreshAndReschedule()
-                router.openPending()
+                router.openPending(sceneIsActive: true)
             }
         }
     }

@@ -40,8 +40,24 @@ struct RootView: View {
     @EnvironmentObject private var session: WatchSession
     @EnvironmentObject private var workout: WorkoutManager
     @EnvironmentObject private var timer: WatchTimerRunner
+    /// Home's page, kept while a workout runs, so ending one comes back to the same page.
+    @SceneStorage("homePage") private var homePage = 0
+    /// The workout's page (Workout, Controls, Water), kept when the screen changes under it.
+    @State private var workoutPage = 0
+    @State private var asked: PhoneAsk?
 
     var body: some View {
+        content
+            // A new workout opens on its Workout page.
+            .onChange(of: session.snapshot?.workoutID) { old, new in
+                if new != nil, new != old { workoutPage = 0; asked = nil }
+            }
+            .onChange(of: timer.snapshot?.workoutID) { old, new in
+                if new != nil, new != old { workoutPage = 0 }
+            }
+    }
+
+    @ViewBuilder private var content: some View {
         if let snapshot = session.snapshot, let timeline = session.timeline, workout.activity != .timer, !workout.isWalk {
             pages(timeline: timeline, snapshot: snapshot, isReachable: session.isReachable, alwaysSkip: true) {
                 session.send($0)
@@ -59,7 +75,8 @@ struct RootView: View {
                 workout.summary = nil
             }
         } else {
-            HomeView(openOnPhone: { session.send(OpenVideoRequest(videoID: $0)) },
+            HomeView(page: $homePage, asked: $asked,
+                     openOnPhone: { session.send(OpenVideoRequest(videoID: $0)) },
                      startTimer: { timer.start($0) },
                      startWalk: { brisk in Task { await workout.start(.walk(brisk: brisk)) } })
         }
@@ -67,11 +84,12 @@ struct RootView: View {
 
     private func pages(timeline: WorkoutTimeline, snapshot: WorkoutSnapshot, isReachable: Bool, alwaysSkip: Bool,
                        send: @escaping (WatchCommand) -> Void) -> some View {
-        TabView {
-            WorkoutView(timeline: timeline, snapshot: snapshot, metrics: workout.metrics) { send(.back) }
+        TabView(selection: $workoutPage) {
+            WorkoutView(timeline: timeline, snapshot: snapshot, metrics: workout.metrics) { send(.back) }.tag(0)
             ControlsView(isPlaying: snapshot.isPlaying, isReachable: isReachable, showsAlwaysSkip: alwaysSkip, send: send)
+                .tag(1)
             // A sip in a rest without leaving the workout.
-            WaterView(compact: true)
+            WaterView(compact: true).tag(2)
         }
         // Horizontal pages: vertical paging would take the Digital Crown, which means Back here.
         .tabViewStyle(.page)

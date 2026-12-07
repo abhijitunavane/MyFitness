@@ -58,11 +58,13 @@ struct PlayerView: View {
             if liveActivity == nil { liveActivity = WorkoutActivityController() }
             PhoneSession.shared.onCommand = { command in handle(command) }
             PhoneSession.shared.onMetrics = { metrics = $0 }
+            AppRouter.shared.workoutInProgress = true
             PhoneSession.shared.startWatchWorkout()
         }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
             liveActivity?.end()
+            AppRouter.shared.workoutInProgress = false
             PhoneSession.shared.workoutEnded()
             logWorkout()      // already done by close(); this catches any other way out
         }
