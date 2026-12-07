@@ -73,6 +73,20 @@ final class WatchSession: NSObject, ObservableObject {
         log.info("Sent record of \(record.title, privacy: .public)")
     }
 
+    /// A drink logged here, so the phone's Today and reminder catch up. Live if the phone is
+    /// reachable (it wakes the phone app), queued otherwise.
+    func send(_ water: WaterLogged) {
+        let session = WCSession.default
+        guard session.activationState == .activated else { return }
+        if session.isReachable {
+            session.sendMessage(water.message, replyHandler: nil) { _ in
+                WCSession.default.transferUserInfo(water.message)
+            }
+        } else {
+            session.transferUserInfo(water.message)
+        }
+    }
+
     nonisolated fileprivate enum Update: Sendable { case snapshot(WorkoutSnapshot), ended }
 
     fileprivate func apply(_ update: Update) {
@@ -99,6 +113,7 @@ final class WatchSession: NSObject, ObservableObject {
             }
             if let lists, lists != SkipStore.shared.all { SkipStore.shared.replaceAll(with: lists) }
             CueSettings.shared.apply(message: context)
+            WaterSettings.shared.apply(message: context)
             if let timelines, timelines.timelines != WorkoutStore.shared.all {
                 WorkoutStore.shared.replaceAll(with: timelines.timelines)
             }

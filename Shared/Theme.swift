@@ -9,5 +9,10 @@ enum Theme {
     static let muted = Color(red: 0xA1 / 255, green: 0xA1 / 255, blue: 0xAA / 255)
     static let track = Color(red: 0x2A / 255, green: 0x2B / 255, blue: 0x2F / 255)
     static let surface = Color(red: 0x1A / 255, green: 0x1B / 255, blue: 0x1E / 255)
+    /// Water: its own colour, so it never reads as work or rest.
+    static let water = Color(red: 0x38 / 255, green: 0xD3 / 255, blue: 0xF0 / 255)
+    static let waterTrack = Color(red: 0x12 / 255, green: 0x38 / 255, blue: 0x42 / 255)
+    static let waterButton = Color(red: 0x0F / 255, green: 0x2A / 255, blue: 0x31 / 255)
+    static let onWater = Color(red: 0x04 / 255, green: 0x18 / 255, blue: 0x1D / 255)
     static let background = Color(red: 0x0B / 255, green: 0x0B / 255, blue: 0x0C / 255)
 }

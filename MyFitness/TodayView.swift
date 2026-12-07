@@ -5,6 +5,8 @@ struct TodayView: View {
     @ObservedObject private var log = WorkoutLog.shared
     @State private var showsReminders = false
     @ObservedObject private var planSettings = PlanSettings.shared
+    @ObservedObject private var water = WaterTracker.shared
+    @ObservedObject private var waterSettings = WaterSettings.shared
     private var program: Program { planSettings.program }
 
     var body: some View {
@@ -14,9 +16,14 @@ struct TodayView: View {
                 let plan = program.plan(on: today)
                 List {
                     Section { todayCard(plan, today: today) }
-                    Section("Week \(program.week(on: today))") {
+                    Section { WaterCard() }
+                    Section {
                         week(today: today)
                         streak(today: today)
+                    } header: {
+                        Text("Week \(program.week(on: today))")
+                    } footer: {
+                        if waterSettings.plan.goalMl != nil { Text("A cyan dot: water goal met that day.") }
                     }
                     Section("Program") { phase(today: today) }
                     let done = log.records(on: today)
@@ -25,6 +32,7 @@ struct TodayView: View {
                     }
                 }
             }
+            .safeAreaInset(edge: .bottom) { WaterUndoToast() }
             .navigationTitle("Today")
             .toolbar {
                 NavigationLink { RoutineEditorView() } label: { Image(systemName: "calendar.badge.clock") }
@@ -54,7 +62,8 @@ struct TodayView: View {
     }
 
     private func week(today: Date) -> some View {
-        HStack(spacing: 0) {
+        let watered = waterSettings.plan.goalMetDays(water.weekTotals)
+        return HStack(spacing: 0) {
             ForEach(program.weekStatus(log.records, today: today)) { day in
                 VStack(spacing: 6) {
                     Text(day.date.formatted(.dateTime.weekday(.narrow))).font(.caption).foregroundStyle(.secondary)
@@ -67,10 +76,14 @@ struct TodayView: View {
                             }
                         }
                         .frame(width: 30, height: 30)
+                    // Water goal met that day.
+                    Circle().fill(watered.contains(Calendar.current.startOfDay(for: day.date)) ? Theme.water : .clear)
+                        .frame(width: 6, height: 6)
                 }
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(day.date.formatted(.dateTime.weekday(.wide))): \(day.plan.title), \(String(describing: day.state))")
+                .accessibilityLabel("\(day.date.formatted(.dateTime.weekday(.wide))): \(day.plan.title), \(String(describing: day.state))"
+                                    + (watered.contains(Calendar.current.startOfDay(for: day.date)) ? ", water goal met" : ""))
             }
         }
         .padding(.vertical, 4)

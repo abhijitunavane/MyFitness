@@ -26,6 +26,7 @@ final class PhoneSession: NSObject {
         WorkoutStore.shared.onChange = { [weak self] in self?.sendTimelines() }
         PlanSettings.shared.onChange = { [weak self] in self?.syncSharedState() }
         CueSettings.shared.onChange = { [weak self] in self?.syncSharedState() }
+        WaterSettings.shared.onChange = { [weak self] in self?.syncSharedState() }
     }
 
     /// Puts the "always skip" lists and the routine in the application context, so the watch's
@@ -41,7 +42,8 @@ final class PhoneSession: NSObject {
     }
 
     private func withSharedState(_ message: [String: Any]) -> [String: Any] {
-        CueSettings.shared.merged(into: PlanSync(PlanSettings.shared).merged(into: SkipStore.shared.all.merged(into: message)))
+        WaterSettings.shared.plan.merged(into: CueSettings.shared.merged(
+            into: PlanSync(PlanSettings.shared).merged(into: SkipStore.shared.all.merged(into: message))))
     }
 
     /// Sends every workout to the watch, replacing any older list still waiting to go.
@@ -129,6 +131,7 @@ extension PhoneSession: WCSessionDelegate {
     /// WatchConnectivity so they arrive even if the phone app wasn't running.
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
         if receiveRecord(userInfo) { return }
+        if receiveWater(userInfo) { return }
         receiveOpenRequest(userInfo)
     }
 
@@ -138,6 +141,20 @@ extension PhoneSession: WCSessionDelegate {
         guard let request = OpenVideoRequest(message: info) else { return false }
         log.info("Watch asked to open \(request.videoID, privacy: .public)")
         Task { @MainActor in AppRouter.shared.open(request) }
+        return true
+    }
+
+    /// A drink logged on the watch: update Today and take away today's reminder if on track.
+    /// Returns false if `info` isn't one.
+    @discardableResult
+    nonisolated private func receiveWater(_ info: [String: Any]) -> Bool {
+        guard let logged = WaterLogged(message: info) else { return false }
+        Task { @MainActor in
+            // Counted at once: the watch's Health sample reaches this phone later.
+            WaterTracker.shared.receiveFromWatch(logged)
+            WaterReminders.shared.reschedule()
+            WaterReminders.shared.refreshAndReschedule()
+        }
         return true
     }
 
@@ -159,6 +176,7 @@ extension PhoneSession: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
         if receiveRecord(message) { return }
         if receiveOpenRequest(message) { return }
+        if receiveWater(message) { return }
         if let metrics = LiveMetrics(message: message) {
             Task { @MainActor in self.onMetrics?(metrics) }
             return

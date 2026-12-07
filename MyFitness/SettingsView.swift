@@ -18,6 +18,11 @@ struct SettingsView: View {
                     }
                 }
                 Section {
+                    NavigationLink { WaterSettingsView() } label: {
+                        Label { Text("Water") } icon: { Image(systemName: "drop.fill").foregroundStyle(Theme.water) }
+                    }
+                }
+                Section {
                     Toggle("Spoken cues on the watch", isOn: $cues.speech)
                     Toggle("Taps on the watch", isOn: $cues.haptics)
                 } header: {

@@ -1,0 +1,96 @@
+import SwiftUI
+
+/// Today's water on the Today tab: the ring, the total and one button per size.
+struct WaterCard: View {
+    @ObservedObject private var tracker = WaterTracker.shared
+    @ObservedObject private var settings = WaterSettings.shared
+
+    var body: some View {
+        let plan = settings.plan
+        let day = tracker.day
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("WATER").font(.footnote.weight(.semibold)).foregroundStyle(Theme.water)
+                Spacer()
+                // Plain text: a link here would turn the whole row into one (Settings → Water changes it).
+                if let goal = plan.goalMl {
+                    Text("Goal \(WaterFormat.amount(goal))").font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            HStack(spacing: 16) {
+                if plan.goalMl != nil {
+                    WaterRing(progress: day.progress, lineWidth: 10) { WaterDrop().font(.title3) }
+                        .frame(width: 84, height: 84)
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(WaterFormat.total(day.totalMl))
+                        .font(.system(size: 32, weight: .bold, design: .rounded)).monospacedDigit()
+                    Text(detail(day, plan: plan)).font(.subheadline).foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: min(plan.sizes.count, 3)),
+                      spacing: 10) {
+                ForEach(plan.sizes) { size in
+                    Button { Task { await tracker.log(size) } } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: size.symbol).foregroundStyle(Theme.water)
+                            Text(size.name).lineLimit(1).minimumScaleFactor(0.8)
+                            Text("\(size.ml)").foregroundStyle(Theme.water).monospacedDigit()
+                        }
+                        .font(.callout.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 54)
+                        .background(Theme.waterButton, in: RoundedRectangle(cornerRadius: 16))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Log \(size.name), \(WaterFormat.amount(size.ml))")
+                }
+            }
+        }
+        .padding(.vertical, 6)
+        .task { await tracker.refresh() }
+    }
+
+    private func detail(_ day: WaterDay, plan: WaterPlan) -> String {
+        guard let goal = plan.goalMl else { return "today" }
+        if day.isGoalMet { return "of \(WaterFormat.amount(goal)) · goal reached" }
+        return "of \(WaterFormat.amount(goal)) · \(WaterFormat.amount(day.toGoMl)) to go"
+    }
+}
+
+/// "Bottle 750 ml saved to Health · Undo", for 5 seconds after a drink.
+struct WaterUndoToast: View {
+    @ObservedObject private var tracker = WaterTracker.shared
+
+    var body: some View {
+        // Only ticks while there's something to undo.
+        if tracker.undo != nil { toast }
+    }
+
+    private var toast: some View {
+        TimelineView(.periodic(from: .now, by: 0.5)) { context in
+            if let undo = tracker.undo, undo.canUndo(at: context.date) {
+                HStack(spacing: 10) {
+                    Image(systemName: "checkmark").font(.body.bold()).foregroundStyle(Theme.water)
+                    Text("\(undo.sizeName) \(WaterFormat.amount(undo.ml)) saved to Health")
+                        .font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Spacer()
+                    Button("Undo") { Task { await tracker.undoLast() } }
+                        .font(.subheadline.bold()).foregroundStyle(Theme.water)
+                        .frame(minHeight: 44)
+                }
+                .padding(.leading, 16).padding(.trailing, 12)
+                .frame(height: 56)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
+                .shadow(color: .black.opacity(0.5), radius: 12, y: 6)
+                .padding(.horizontal, 16).padding(.bottom, 8)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else {
+                Color.clear.frame(height: 0)
+                    .onAppear { tracker.expireUndo(at: context.date) }
+            }
+        }
+        .animation(.easeOut(duration: 0.25), value: tracker.undo)
+    }
+}

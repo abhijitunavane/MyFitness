@@ -9,6 +9,7 @@ struct MyFitnessApp: App {
         PhoneSession.shared.activate()
         AppRouter.shared.activate()
         ReminderScheduler.shared.activate()
+        WaterReminders.shared.activate()
         WorkoutActivityController.endLeftovers()
     }
 
@@ -32,6 +33,7 @@ struct MyFitnessApp: App {
             .onChange(of: scenePhase, initial: true) { _, phase in
                 guard phase == .active else { return }
                 ReminderScheduler.shared.reschedule()
+                WaterReminders.shared.refreshAndReschedule()
                 router.openPending()
             }
         }
