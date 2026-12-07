@@ -51,9 +51,7 @@ Check on the real devices:
 - [ ] **Imported workouts on the watch:** an imported video shows on the watch's Home and runs as a
       watch timer (timelines go over `transferUserInfo`).
 - [ ] **Edited routine on the watch:** change a day; the watch's Home shows it.
-- [ ] **Spoken cues over the video:** "3, 2, 1", names and "Rest" are heard and the video keeps
-      playing. If speech pauses or interrupts the video, set the app's audio session to `.playback`
-      with `[.mixWithOthers, .duckOthers]` and `usesApplicationAudioSession = true` in `SpeechCoach`.
+- [x] ~~Spoken cues over the video on the iPhone~~: speech moved to the watch on 7 Dec 2026 (see below).
 - [ ] **Watch taps:** the countdown taps line up with the video's seconds; no double taps.
 - [ ] **Live Activity:** lock the phone mid-workout. (In the simulator the video pauses in the
       background, so the countdown freezes, as expected.) Check the Dynamic Island while another app
@@ -61,6 +59,20 @@ Check on the real devices:
 - [ ] **Body log in Health:** a weight entered in the app shows in Health; a smart-scale reading in
       Health shows in the app; deleting one in the app doesn't bring it back.
 - [ ] **Share card:** share to Photos and Instagram; check the PNG size (1080 × 1350).
+
+## Feedback fixes (built 7 Dec 2026, not yet installed)
+Commits d8acf2c, bd18b7c and 3eab4bf. Install on both devices, then check:
+- [ ] **Voice on the watch:** "3, 2, 1" (all three numbers), the exercise name and "Rest, next …" are
+      spoken by the watch, not the iPhone. Try it with the wrist down and with music or the video
+      playing (other audio should dip, not stop). The switch is Settings → "Spoken cues on the watch".
+- [ ] **Skip lands on the rest:** Skip goes to the rest before the next exercise and says "Rest, next …";
+      Skip again during that rest goes straight to the exercise. The video seeks to match.
+- [ ] **Gemini background job:** import a video with no chapters. The waiting card should say "Running
+      on Google's side"; lock the phone for a minute, unlock, and it should still finish. Cancel should
+      stop it. Check AI Studio usage shows Flash-Lite, not 3.8 Flash. (Never tried against the real API.)
+- [ ] **Notification opens the video:** with the iPhone app in the background, start a video workout
+      from the watch, tap the notification on the iPhone; the player should open. Also try with the app
+      fully closed, and with another workout already open. (The simulator couldn't show the notification.)
 
 Follow-ups:
 - [ ] The watch complication can't show imported workouts' titles or the edited routine: the widget
