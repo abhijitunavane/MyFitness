@@ -70,3 +70,52 @@ struct OpenVideoRequest: Equatable {
         videoID = id
     }
 }
+
+/// The watch home's first page: today's workout from the routine, ready to start in one tap.
+struct WatchToday: Equatable {
+    enum Start: Equatable {
+        case video(String)
+        case walk(brisk: Bool)
+        /// A rest day: an easy walk is offered.
+        case rest
+    }
+
+    /// "TUESDAY · WEEK 2"
+    let heading: String
+    let title: String
+    /// "3 kg · 35 min" for a workout with dumbbells, "28 min" without one, nil on a rest day.
+    let detail: String?
+    let start: Start
+
+    init(program: Program, workouts: [WorkoutTimeline], on date: Date) {
+        // English like the rest of the app, whatever the device's language.
+        let weekday = date.formatted(Date.FormatStyle(calendar: program.calendar, timeZone: program.calendar.timeZone)
+            .locale(Locale(identifier: "en_US_POSIX")).weekday(.wide))
+        heading = "\(weekday.uppercased()) · WEEK \(program.week(on: date))"
+        switch program.plan(on: date) {
+        case .video(let id):
+            // A video deleted from the Library leaves a rest day (as the phone's routine does).
+            if let t = workouts.first(where: { $0.videoID == id }) {
+                title = t.title
+                detail = program.workoutDetail(t, on: date)
+                start = .video(id)
+                return
+            }
+            fallthrough
+        case .easyWalkOrRest:
+            title = "Rest day"
+            detail = nil
+            start = .rest
+        case .briskWalk:
+            title = "Brisk walk"
+            detail = "45–60 min"
+            start = .walk(brisk: true)
+        }
+    }
+
+    /// Every other Library workout, for the "Other workouts" page.
+    func others(_ workouts: [WorkoutTimeline]) -> [WorkoutTimeline] {
+        guard case .video(let id) = start else { return workouts }
+        return workouts.filter { $0.videoID != id }
+    }
+}

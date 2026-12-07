@@ -70,6 +70,8 @@ struct RootView: View {
         TabView {
             WorkoutView(timeline: timeline, snapshot: snapshot, metrics: workout.metrics) { send(.back) }
             ControlsView(isPlaying: snapshot.isPlaying, isReachable: isReachable, showsAlwaysSkip: alwaysSkip, send: send)
+            // A sip in a rest without leaving the workout.
+            WaterView(compact: true)
         }
         // Horizontal pages: vertical paging would take the Digital Crown, which means Back here.
         .tabViewStyle(.page)

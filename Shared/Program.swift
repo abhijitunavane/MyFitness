@@ -223,13 +223,18 @@ extension Program {
 // MARK: Watch-face complication
 
 extension Program {
+    /// "3 kg · 35 min" for a workout with dumbbells, "28 min" without (the complication and the watch's Today page).
+    func workoutDetail(_ t: WorkoutTimeline, on date: Date) -> String {
+        let minutes = "\(Int((t.videoLength / 60).rounded())) min"
+        return t.usesDumbbells ? "\(DumbbellWeight.text(suggestedKg(on: date))) · \(minutes)" : minutes
+    }
+
     /// The second line of the rectangular complication: weight and length, or what a walk day is.
     func complicationDetail(on date: Date, bundle: Bundle = .main) -> String {
         switch plan(on: date) {
         case .video(let id):
             guard let t = WorkoutTimeline.find(id, bundle: bundle) else { return "" }
-            let minutes = "\(Int((t.videoLength / 60).rounded())) min"
-            return t.usesDumbbells ? "\(DumbbellWeight.text(suggestedKg(on: date))) · \(minutes)" : minutes
+            return workoutDetail(t, on: date)
         case .briskWalk: return "45–60 min"
         case .easyWalkOrRest: return "Easy walk or rest"
         }

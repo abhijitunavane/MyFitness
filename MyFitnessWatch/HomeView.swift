@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The watch's start screen: today's plan, video workouts (played on the iPhone, or as a timer
-/// here), and walks.
+/// The watch's start screen, one idea per page, paged up and down with the Digital Crown:
+/// Today (one tap to start), Water, Other workouts, Walks.
 struct HomeView: View {
     let openOnPhone: (String) -> Void
     let startTimer: (WorkoutTimeline) -> Void
@@ -11,29 +11,136 @@ struct HomeView: View {
     @ObservedObject private var planSettings = PlanSettings.shared
 
     var body: some View {
-        let plan = planSettings.program.plan(on: .now)
-        List {
-            Section {
-                Label(plan.title, systemImage: plan.icon).foregroundStyle(Theme.work)
-                    .font(.system(size: 15, weight: .semibold))
-            } header: {
-                Text("Today")
+        // Re-read at each minute so Today moves on after midnight.
+        TimelineView(.everyMinute) { context in
+            let today = WatchToday(program: planSettings.program, workouts: store.all, on: context.date)
+            TabView {
+                todayPage(today)
+                WaterView()
+                otherWorkouts(today.others(store.all))
+                walks
             }
-            ForEach(store.all) { t in
-                Section(t.title) {
-                    Button {
-                        openOnPhone(t.videoID)
-                        asked = t.videoID
-                    } label: {
-                        Label(asked == t.videoID ? "Check your iPhone" : "Play on iPhone", systemImage: "iphone")
+            .tabViewStyle(.verticalPage)
+        }
+    }
+
+    private func todayPage(_ today: WatchToday) -> some View {
+        // On a small watch (40 mm) a tighter version, so both buttons stay on screen.
+        ViewThatFits(in: .vertical) {
+            todayContent(today, roomy: true)
+            todayContent(today, roomy: false)
+        }
+    }
+
+    private func todayContent(_ today: WatchToday, roomy: Bool) -> some View {
+        VStack(alignment: .leading, spacing: roomy ? 6 : 4) {
+            Text(today.heading).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.work)
+            Text(today.title).font(.system(size: roomy ? 18 : 16, weight: .bold)).lineLimit(roomy ? 2 : 1)
+                .minimumScaleFactor(0.8)
+            if let detail = today.detail {
+                Text(detail).font(.system(size: 13)).foregroundStyle(Theme.muted).monospacedDigit()
+            }
+            Spacer(minLength: 0)
+            switch today.start {
+            case .video(let id):
+                bigButton(asked == id ? "Check iPhone" : "Start", note: roomy ? "video plays on iPhone" : nil,
+                          symbol: "play.fill") { ask(id) }
+                if let t = store.all.first(where: { $0.videoID == id }) {
+                    // Small, so the page fits a 40 mm screen.
+                    Button { startTimer(t) } label: {
+                        Label("Timer only", systemImage: "timer").font(.system(size: 14, weight: .semibold))
+                            .frame(maxWidth: .infinity, minHeight: 34)
+                            .background(Theme.track, in: Capsule())
                     }
-                    Button { startTimer(t) } label: { Label("Timer on watch", systemImage: "timer") }
+                    .buttonStyle(.plain)
+                }
+            case .walk(let brisk):
+                bigButton(brisk ? "Start walk" : "Start easy walk", note: nil, symbol: "figure.walk") {
+                    startWalk(brisk)
+                }
+            case .rest:
+                Text("Rest and recover. A walk keeps you moving.").font(.system(size: 13)).foregroundStyle(Theme.muted)
+                bigButton("Easy walk", note: nil, symbol: "leaf") { startWalk(false) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func bigButton(_ title: String, note: String?, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 1) {
+                Label(title, systemImage: symbol).font(.system(size: 17, weight: .bold))
+                if let note { Text(note).font(.system(size: 11, weight: .medium)).opacity(0.75) }
+            }
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .foregroundStyle(.black)
+            .background(Theme.work, in: RoundedRectangle(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func ask(_ videoID: String) {
+        openOnPhone(videoID)
+        asked = videoID
+    }
+
+    private func otherWorkouts(_ workouts: [WorkoutTimeline]) -> some View {
+        // Cards in a ScrollView, not List rows: a row with two buttons can fire both.
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("OTHER WORKOUTS").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.work)
+                ForEach(workouts) { t in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(t.title).font(.system(size: 15, weight: .semibold)).lineLimit(2)
+                        HStack(spacing: 6) {
+                            pill(asked == t.videoID ? "Check" : "iPhone", symbol: "iphone") { ask(t.videoID) }
+                            pill("Timer", symbol: "timer") { startTimer(t) }
+                        }
+                    }
+                    .padding(8)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
+                }
+                if workouts.isEmpty {
+                    Text("Add workouts in the iPhone's Library.").font(.system(size: 13)).foregroundStyle(Theme.muted)
                 }
             }
+        }
+    }
+
+    private func pill(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            smallLabel(title, symbol: symbol)
+                .frame(maxWidth: .infinity, minHeight: 36)
+                .background(Theme.track, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func smallLabel(_ title: String, symbol: String) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: symbol)
+            Text(title).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .font(.system(size: 13, weight: .semibold))
+    }
+
+    private var walks: some View {
+        List {
             Section("Walks") {
-                Button { startWalk(true) } label: { Label("Brisk walk", systemImage: "figure.walk") }
-                Button { startWalk(false) } label: { Label("Easy walk", systemImage: "leaf") }
+                Button { startWalk(true) } label: {
+                    Label { walkLabel("Brisk walk", "45–60 min") } icon: { Image(systemName: "figure.walk") }
+                }
+                Button { startWalk(false) } label: {
+                    Label { walkLabel("Easy walk", "with stretching") } icon: { Image(systemName: "leaf") }
+                }
             }
+        }
+    }
+
+    private func walkLabel(_ title: String, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title)
+            Text(detail).font(.system(size: 12)).foregroundStyle(Theme.muted)
         }
     }
 }

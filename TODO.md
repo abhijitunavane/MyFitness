@@ -83,14 +83,16 @@ Follow-ups:
 - [ ] Multi-week programs (v4) aren't built yet; the routine is one week that repeats.
 - [ ] Share preview in the share sheet shows a plain icon, not the card.
 
-## Water logger (built 7 Dec 2026, iPhone side; watch screen waits for the watch-pages design OK)
+## Water logger and watch pages (built 7 Dec 2026)
 - [ ] **Log and Undo on the iPhone:** tap Glass and Bottle on Today; the Health app should show each
       under Nutrition → Water, and Undo within 5 s should remove it there too. (Checked in the simulator.)
 - [ ] **Reminder:** with the check time a few minutes ahead and under half the goal, the nudge should
       come; drink past half first and it shouldn't. Also after logging on the watch with the phone locked.
-- [ ] **A drink on the watch** (once the watch Water page is in): Today on the iPhone should show it within
+- [ ] **A drink on the watch** (home's Water page, or the third page during a workout): Today on the iPhone should show it within
       a few seconds, before Health sync brings the sample.
 - [ ] **Settings sync:** change a size or the goal on the phone; the watch should follow.
+- [ ] **Watch home pages:** the Digital Crown should page Today → Water → Other workouts → Walks (the
+      simulator only paged with swipes). Start on Today should open the video on the iPhone.
 - [ ] **Later (needs the App Group, may not work on the free account):** iPhone home and lock screen
       widgets, the watch complication and Smart Stack, and Siri ("log a bottle").
 

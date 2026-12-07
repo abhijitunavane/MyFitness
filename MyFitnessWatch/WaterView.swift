@@ -39,6 +39,7 @@ struct WaterView: View {
                         .foregroundStyle(Theme.muted).monospacedDigit()
                 }
                 .font(.system(size: 12, weight: .semibold))
+                .padding(.trailing, compact ? 0 : 10)   // clear of the home pages' dots
 
                 if !compact {
                     HStack(spacing: 10) {
