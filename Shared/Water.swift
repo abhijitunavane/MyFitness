@@ -220,6 +220,7 @@ final class WaterSettings: ObservableObject {
             guard plan != oldValue else { return }
             defaults.set(try? JSONEncoder().encode(plan), forKey: Self.key)
             onChange?()
+            if self === Self.shared { WaterWidgetState.publish(plan: plan) }
         }
     }
 

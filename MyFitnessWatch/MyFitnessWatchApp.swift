@@ -55,6 +55,12 @@ struct RootView: View {
             .onChange(of: timer.snapshot?.workoutID) { old, new in
                 if new != nil, new != old { workoutPage = 0 }
             }
+            // The water complication: home's Water page, or the Water page of a running workout.
+            .onOpenURL { url in
+                guard WatchLink.opensWater(url) else { return }
+                homePage = 1
+                workoutPage = 2
+            }
     }
 
     @ViewBuilder private var content: some View {

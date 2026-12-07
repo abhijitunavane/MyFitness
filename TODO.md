@@ -101,8 +101,14 @@ Follow-ups:
     log for "Opening … from the notification".
 - [ ] **Watch home pages:** the Digital Crown should page Today → Water → Other workouts → Walks (the
       simulator only paged with swipes). Start on Today should open the video on the iPhone.
-- [ ] **Later (needs the App Group, may not work on the free account):** iPhone home and lock screen
-      widgets, the watch complication and Smart Stack, and Siri ("log a bottle").
+- [x] Water widgets (built 7 Dec 2026): iPhone small (tap logs the first size), medium (Glass and
+      Bottle buttons), lock screen ring; watch complication and Smart Stack (a tap opens Water). They
+      read the App Group `group.com.abhicodes.myfitness`. Checked in the simulator: the medium
+      widget's button logs to Health without opening the app.
+- [ ] **Widgets on the devices:** add the medium widget, tap + Glass, and check Health. Add the water
+      complication to a watch face; tapping it should open the Water page. A drink logged on the
+      iPhone shows on the watch face only after the watch app has opened (it has its own copy).
+- [ ] Siri: "Log a bottle in MyFitness" (in the design) isn't built yet.
 
 ## Gemini import by blocks (built 7 Dec 2026)
 Gemini now returns blocks (start M:SS, work, rest, exercise names) and the app works out every time.
@@ -111,6 +117,9 @@ Full Flash is asked first (20 free a day), then Lite.
 - [ ] Import `UItWltVZZmE` (Chloe Ting: 0 s rest inside a set, 30 s between sets) and check the starts against the video.
 - [ ] Import `gUpwkTsvAMs` (50/10 work, then a 30/10 cool-down) and check the cool-down starts on time.
 - [ ] Check whether Google accepts two clips of one video, or the import falls back to the whole video (slower but fine).
+- [ ] The import ended with no exercises on 7 Dec. If a two-clip job fails or finds nothing, the same
+      model now tries the whole video. If it still fails, the reason is in the iPhone's log
+      (Console, subsystem com.abhicodes.myfitness, category gemini), and in the note at the top of the editor.
 
 ## Housekeeping
 - [x] Repo: https://github.com/abhijitunavane/MyFitness (public), `main` and `scaffold-v1` pushed 6 Dec 2026.

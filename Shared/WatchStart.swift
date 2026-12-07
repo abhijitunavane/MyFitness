@@ -148,3 +148,11 @@ struct WatchToday: Equatable {
         return workouts.filter { $0.videoID != id }
     }
 }
+
+/// Links into the watch app from its complications.
+enum WatchLink {
+    /// The water complication: opens the Water page.
+    static let water = URL(string: "myfitness://water")!
+
+    static func opensWater(_ url: URL) -> Bool { url.scheme == water.scheme && url.host == water.host }
+}

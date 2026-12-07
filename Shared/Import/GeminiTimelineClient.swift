@@ -1,4 +1,7 @@
 import Foundation
+import OSLog
+
+private let log = Logger(subsystem: "com.abhicodes.myfitness", category: "gemini")
 
 enum GeminiError: Error, Equatable, LocalizedError {
     case noKey
@@ -260,6 +263,12 @@ enum GeminiTimelineClient {
         }
     }
 
+    /// An error reply's message, for the log (never holds the key).
+    private static func message(in body: Data) -> String {
+        let error = (try? JSONSerialization.jsonObject(with: body) as? [String: Any])?["error"] as? [String: Any]
+        return error?["message"] as? String ?? String(decoding: body.prefix(300), as: UTF8.self)
+    }
+
     /// The streaming endpoint may wrap an error in a list; this unwraps it.
     private static func errorBody(_ data: Data) -> Data {
         guard let list = try? JSONSerialization.jsonObject(with: data) as? [Any], let first = list.first,
@@ -284,13 +293,16 @@ enum GeminiTimelineClient {
         for attempt in 1...maxAttempts {
             await onProgress(.asking(model: model))
             let reply: Reply
+            var split = false                       // this attempt sent the video as two clips
             do {
+                split = !streamOnly.contains(model) && isSplit(videoLength) && !wholeOnly.contains(model)
                 if !streamOnly.contains(model),
                    let job = try await backgroundJob(videoID: videoID, apiKey: apiKey, model: model,
                                                      videoLength: videoLength, wholeOnly: &wholeOnly, send: send, sleep: sleep, onProgress: onProgress) {
                     reply = job
                 } else {
                     streamOnly.insert(model)
+                    split = false
                     let (status, lines) = try await send(try request(videoID: videoID, apiKey: apiKey, model: model))
                     reply = try await collect(status: status, lines: lines) { await onProgress(.found($0)) }
                 }
@@ -300,11 +312,27 @@ enum GeminiTimelineClient {
                 if Task.isCancelled || error is CancellationError { throw CancellationError() }
                 throw GeminiError.network(error.localizedDescription)
             }
+            split = split && !wholeOnly.contains(model)     // false if the two clips were refused at once
             let status: Int, body: Data
             switch reply {
             case .text(let text):
-                return try draft(fromText: text, videoID: videoID, videoLength: videoLength, fallbackTitle: fallbackTitle)
+                let result = try? draft(fromText: text, videoID: videoID, videoLength: videoLength, fallbackTitle: fallbackTitle)
+                if let result, !result.items.isEmpty || !split { return result }
+                guard split, attempt < maxAttempts else {
+                    if let result { return result }
+                    throw GeminiError.unreadable
+                }
+                // Two clips gave nothing usable: maybe Gemini couldn't see them. Try the whole video.
+                log.notice("\(model, privacy: .public): two clips gave no plan; trying the whole video")
+                wholeOnly.insert(model)
+                continue
             case .failed(let s, let b): (status, body) = (s, b)
+            }
+            log.notice("\(model, privacy: .public) failed with \(status): \(Self.message(in: body), privacy: .public)")
+            if split, status == 400, attempt < maxAttempts {
+                // The two clips were accepted but failed while running: try the whole video.
+                wholeOnly.insert(model)
+                continue
             }
             let next = retry(status: status, body: body, retriesSoFar: retries)
             if next == .giveUp {

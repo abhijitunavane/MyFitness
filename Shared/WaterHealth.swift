@@ -88,7 +88,9 @@ enum WaterHealth {
 final class WaterTracker: ObservableObject {
     static let shared = WaterTracker()
 
-    @Published private(set) var todayMl: Double = 0
+    @Published private(set) var todayMl: Double = 0 {
+        didSet { WaterWidgetState.publish(totalMl: todayMl, plan: WaterSettings.shared.plan) }
+    }
     @Published private(set) var lastDrink: Date?
     /// The last 7 days' totals, for the week row's "goal met" dots.
     @Published private(set) var weekTotals: [Date: Double] = [:]

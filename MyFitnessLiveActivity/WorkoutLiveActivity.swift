@@ -4,7 +4,10 @@ import WidgetKit
 
 @main
 struct MyFitnessLiveActivityBundle: WidgetBundle {
-    var body: some Widget { WorkoutLiveActivity() }
+    var body: some Widget {
+        WorkoutLiveActivity()
+        WaterWidget()
+    }
 }
 
 /// The video workout on the lock screen and in the Dynamic Island: the exercise, a countdown

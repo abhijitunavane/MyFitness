@@ -489,6 +489,48 @@ struct GeminiTests {
         #expect(fake.createBodies.map(videos) == [2, 1, 1])
     }
 
+    private func videoCounts(_ fake: FakeGemini) -> [Int] {
+        fake.createBodies.map { ($0["input"] as? [[String: Any]] ?? []).filter { $0["type"] as? String == "video" }.count }
+    }
+
+    @Test func aTwoClipJobThatFailsWhileRunningIsTriedWithTheWholeVideo() async throws {
+        let fake = FakeGemini(models: [], job: { _, n in
+            n == 1 ? .runs([.failed(code: "INVALID_ARGUMENT", message: "Clipping isn't supported for this video.")])
+                   : .runs([.done(Self.okInner)])
+        })
+        let draft = try await fetch(fake, videoLength: 1699)
+        #expect(draft.items.map(\.name) == ["Squats", "Lunges"])
+        #expect(videoCounts(fake) == [2, 1])
+    }
+
+    @Test func aTwoClipJobThatFindsNothingIsTriedWithTheWholeVideo() async throws {
+        let fake = FakeGemini(models: [], job: { _, n in
+            n == 1 ? .runs([.done(#"{"title":"x","blocks":[]}"#)]) : .runs([.done(Self.okInner)])
+        })
+        let draft = try await fetch(fake, videoLength: 1699)
+        #expect(draft.items.count == 2)
+        #expect(videoCounts(fake) == [2, 1])
+    }
+
+    @Test func anUnreadableAnswerOnTheLastTrySaysSo() async throws {
+        // Busy until the last attempt, which sends two clips and gets back nonsense.
+        var count = 0
+        let fake = FakeGemini(models: [], job: { _, _ in
+            count += 1
+            return count < GeminiTimelineClient.maxAttempts
+                ? .runs([.failed(code: "UNAVAILABLE", message: "Overloaded.")])
+                : .runs([.done("not json")])
+        })
+        await #expect(throws: GeminiError.unreadable) { try await fetch(fake, videoLength: 1699) }
+    }
+
+    @Test func aWholeVideoJobThatFindsNothingIsAnswerEnough() async throws {
+        let fake = FakeGemini(models: [], job: { _, _ in .runs([.done(#"{"blocks":[]}"#)]) })
+        let draft = try await fetch(fake, videoLength: 200)
+        #expect(draft.items.isEmpty)
+        #expect(fake.jobsStarted.count == 1)
+    }
+
     @Test func aModelThatCantRunAJobAtAllIsStreamedAfterBothTries() async throws {
         let fake = FakeGemini(models: [], job: { _, _ in .unsupported })
         _ = try await fetch(fake, videoLength: 1699)

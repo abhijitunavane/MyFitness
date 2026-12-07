@@ -51,6 +51,13 @@ struct TodayComplicationView: View {
 }
 
 @main
+struct MyFitnessWidgets: WidgetBundle {
+    var body: some Widget {
+        TodayComplication()
+        WaterComplication()
+    }
+}
+
 struct TodayComplication: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "com.abhicodes.myfitness.today", provider: TodayProvider()) { entry in

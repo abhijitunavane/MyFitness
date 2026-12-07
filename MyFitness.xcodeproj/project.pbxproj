@@ -649,6 +649,7 @@
 				DEVELOPMENT_TEAM = 8B69S3ANH4;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/MyFitnessWidget-Info.plist";
+				CODE_SIGN_ENTITLEMENTS = Config/MyFitnessWidget.entitlements;
 				INFOPLIST_KEY_CFBundleDisplayName = MyFitness;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -674,6 +675,7 @@
 				DEVELOPMENT_TEAM = 8B69S3ANH4;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/MyFitnessWidget-Info.plist";
+				CODE_SIGN_ENTITLEMENTS = Config/MyFitnessWidget.entitlements;
 				INFOPLIST_KEY_CFBundleDisplayName = MyFitness;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -699,6 +701,7 @@
 				DEVELOPMENT_TEAM = 8B69S3ANH4;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/MyFitnessLiveActivity-Info.plist";
+				CODE_SIGN_ENTITLEMENTS = Config/MyFitnessLiveActivity.entitlements;
 				INFOPLIST_KEY_CFBundleDisplayName = MyFitness;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -724,6 +727,7 @@
 				DEVELOPMENT_TEAM = 8B69S3ANH4;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/MyFitnessLiveActivity-Info.plist";
+				CODE_SIGN_ENTITLEMENTS = Config/MyFitnessLiveActivity.entitlements;
 				INFOPLIST_KEY_CFBundleDisplayName = MyFitness;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
