@@ -28,8 +28,11 @@ struct MyFitnessApp: App {
                 NavigationStack { WorkoutDetailView(timeline: timeline, startsAtOnce: true) }
             }
             // Keep two weeks of reminders ahead, whenever the app comes back.
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .active { ReminderScheduler.shared.reschedule() }
+            // A video asked for from a notification opens once the app is fully in front.
+            .onChange(of: scenePhase, initial: true) { _, phase in
+                guard phase == .active else { return }
+                ReminderScheduler.shared.reschedule()
+                router.openPending()
             }
         }
     }

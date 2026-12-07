@@ -152,3 +152,18 @@ struct SkipLists: Equatable {
         self.init(raw)
     }
 }
+
+/// A video the watch asked the phone to open, kept until the app is fully in front: a screen asked
+/// for while the app is still coming forward (from a notification tap) can be dropped by SwiftUI.
+struct PendingOpen {
+    private(set) var videoID: String?
+
+    mutating func received(_ id: String) { videoID = id }
+
+    /// The video to open now, once; nil while the app isn't active yet.
+    mutating func take(appIsActive: Bool) -> String? {
+        guard appIsActive, let id = videoID else { return nil }
+        videoID = nil
+        return id
+    }
+}
