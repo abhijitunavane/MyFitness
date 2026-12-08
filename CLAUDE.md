@@ -15,7 +15,7 @@ A personal iPhone + Apple Watch workout app (SwiftUI, HealthKit, WatchConnectivi
   - Months 4-6: dumbbells 6-8 kg
   - Every 4th week is a lighter week.
 
-## Built-in video timelines (both by growingannanas)
+## Built-in video timelines (the first two by growingannanas)
 ### `cbKkB3POqaY`: bodyweight HIIT
 Length 1699 s; the first exercise starts at 15 s (measured 4 Dec 2026 against the video's own on-screen counter).
 - **Round 1 (40 s on / 10 s off):** Standing Jacks, 4 Crunches + 4 Squat Pulses, Squats, Walk It Out, Reach Up & Down, Plank Side Steps, Push Up + Child's Pose, Split Squat R, Split Squat L, Step Back Burpee, Plank Toe Tap, Squat + Crunch, Slow Climbers, Squat + 3 sec hold, Shoulder Taps, Superman, Push Ups, Low Plank Leg Raises.
@@ -27,6 +27,11 @@ Length 1699 s; the first exercise starts at 15 s (measured 4 Dec 2026 against th
 Length 34:33; the first exercise starts at 15 s (measured 4 Dec 2026). The Cool-down starts at 1825 s, after a break 10 s longer than the usual rest; the last stretch ends at 2055 s.
 - **Workout (50 s on / 10 s off):** Squat + Pulse, Standing Knee + Toe Tap, Good Morning + Reverse Lunge, Front Kicks, Dumbbells to Floor Sumo Squats, Sumo Pulses, Romanian Deadlift + Row, One Arm Thruster R, One Arm Thruster L, Romanian Deadlift + Reverse Lunge, Dumbbell Overhead Swing, Dumbbell Row + 3 sec hold, Alternating Shoulder Press, Gorilla Row, Overhead Hold March, Dumbbell Swings, Tricep Extensions, Reverse Lunge + Curl, Curl + Press, Squat + 2 x Press, Goblet Squat + Pulse, Goblet Duck Walk, Reach Up + Down, Goblet Side Squats R, Goblet Side Squats L, Split Squats R, Split Squats L, Arnold Press, Shoulder Press Pulses, Thrusters.
 - **Cool-down (30 s on / 10 s off):** Quad Stretch R, Quad Stretch L, Wide Leg Side Swing, Chest Opener + Forward Fold, Hamstring Calf Stretch R, Hamstring Calf Stretch L.
+
+### `l9_SoClAO5g`: 20-min full body with dumbbells (Caroline Girvan, added 8 Dec 2026)
+Length 24:02; the first exercise starts at 74 s (1:14). 19 exercises at 40 s on / 20 s off, then a 20 s rest and the 1-minute Maker (20:14 to 21:14). Timings read from the video's on-screen timer by video analysis, not yet checked by hand.
+- **Workout (40 s on / 20 s off):** Chest Press, Alternating Chest Press, Deadstop Chest Press, Suitcase Squat, Slow Lower Goblet Squat, 1/2 Rep Squats, Renegade Row R, Renegade Row L, Alternating Renegade Row, Static Lunge R, Static Lunge L, Forward Lean Lunge R, Forward Lean Lunge L, Shoulder Press, Arnold Press, Push Press, Slow RDL, RDL + Pause at Bottom, 1/2 Rep RDL.
+- **Finisher:** Maker (60 s).
 
 ## Key design decisions
 - **Video sync:** the iPhone plays the video through the YouTube IFrame Player API inside a `WKWebView`. `getCurrentTime` drives the timeline, so ads don't throw it off. The watch gets updates over WatchConnectivity. If the video is unavailable, the workout runs as a timer only. The embed must identify itself with the app's bundle ID as its origin (`https://com.abhicodes.myfitness`). Claiming youtube.com as the origin makes YouTube refuse with error 152.

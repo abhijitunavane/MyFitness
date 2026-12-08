@@ -1,0 +1,28 @@
+{
+  "videoID": "l9_SoClAO5g",
+  "title": "Full body with dumbbells",
+  "videoLength": 1442,
+  "firstExerciseStart": 74,
+  "usesDumbbells": true,
+  "blocks": [
+    {
+      "name": "Workout",
+      "work": 40,
+      "rest": 20,
+      "exercises": [
+        "Chest Press", "Alternating Chest Press", "Deadstop Chest Press",
+        "Suitcase Squat", "Slow Lower Goblet Squat", "1/2 Rep Squats",
+        "Renegade Row R", "Renegade Row L", "Alternating Renegade Row",
+        "Static Lunge R", "Static Lunge L", "Forward Lean Lunge R", "Forward Lean Lunge L",
+        "Shoulder Press", "Arnold Press", "Push Press",
+        "Slow RDL", "RDL + Pause at Bottom", "1/2 Rep RDL"
+      ]
+    },
+    {
+      "name": "Finisher",
+      "work": 60,
+      "rest": 0,
+      "exercises": ["Maker"]
+    }
+  ]
+}

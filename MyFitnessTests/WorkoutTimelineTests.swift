@@ -32,6 +32,22 @@ struct BundledTimelineTests {
         #expect(t.segments.last!.end <= t.videoLength)
     }
 
+    @Test func fullBodyDumbbellVideoIsBundled() throws {
+        // Caroline Girvan's 20 min no-repeat full body: 19 exercises at 40/20 from 1:14, then the 1-minute Maker.
+        #expect(WorkoutTimeline.bundledIDs.contains("l9_SoClAO5g"))
+        let t = try load("l9_SoClAO5g")
+        #expect(t.usesDumbbells)
+        #expect(t.exerciseCount == 20)
+        let works = t.segments.filter { $0.kind == .work }
+        #expect(works.first?.start == 74)
+        #expect(works.first?.name == "Chest Press")
+        #expect(works[18].start == 74 + 18 * 60)
+        #expect(works.last?.name == "Maker")
+        #expect(works.last?.start == 1214)          // after the usual 20 s rest
+        #expect(works.last?.end == 1274)
+        #expect(t.segments.last!.end <= t.videoLength)
+    }
+
     @Test func segmentsAreContiguous() throws {
         for id in WorkoutTimeline.bundledIDs {
             let segs = try load(id).segments

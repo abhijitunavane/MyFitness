@@ -194,7 +194,7 @@ extension WorkoutTimeline {
         return try? JSONDecoder().decode(WorkoutTimeline.self, from: data)
     }
 
-    static let bundledIDs = ["cbKkB3POqaY", "WxAkMuXERBE"]
+    static let bundledIDs = ["cbKkB3POqaY", "WxAkMuXERBE", "l9_SoClAO5g"]
 
     /// A workout by video: the saved (imported or edited) one, else the bundled one, so
     /// history and the routine still have a name for a built-in that was deleted.

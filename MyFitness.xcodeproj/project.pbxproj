@@ -644,12 +644,12 @@
 		A100000000000000000000BA /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/MyFitnessWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 8B69S3ANH4;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/MyFitnessWidget-Info.plist";
-				CODE_SIGN_ENTITLEMENTS = Config/MyFitnessWidget.entitlements;
 				INFOPLIST_KEY_CFBundleDisplayName = MyFitness;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -670,12 +670,12 @@
 		A100000000000000000000BB /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/MyFitnessWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 8B69S3ANH4;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/MyFitnessWidget-Info.plist";
-				CODE_SIGN_ENTITLEMENTS = Config/MyFitnessWidget.entitlements;
 				INFOPLIST_KEY_CFBundleDisplayName = MyFitness;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -696,12 +696,12 @@
 		A100000000000000000000CA /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/MyFitnessLiveActivity.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 8B69S3ANH4;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/MyFitnessLiveActivity-Info.plist";
-				CODE_SIGN_ENTITLEMENTS = Config/MyFitnessLiveActivity.entitlements;
 				INFOPLIST_KEY_CFBundleDisplayName = MyFitness;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -722,12 +722,12 @@
 		A100000000000000000000CB /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/MyFitnessLiveActivity.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 8B69S3ANH4;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/MyFitnessLiveActivity-Info.plist";
-				CODE_SIGN_ENTITLEMENTS = Config/MyFitnessLiveActivity.entitlements;
 				INFOPLIST_KEY_CFBundleDisplayName = MyFitness;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

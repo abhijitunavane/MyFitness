@@ -39,7 +39,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Workouts")
                 } footer: {
-                    Text("Gemini builds a plan for a video without chapters. Restoring brings back the two built-in workouts as they shipped; imported ones stay.")
+                    Text("Gemini builds a plan for a video without chapters. Restoring brings back the built-in workouts as they shipped; imported ones stay.")
                 }
                 Section("Data") {
                     ShareLink(item: WorkoutCSV(records: log.records), preview: SharePreview("MyFitness workouts.csv")) {

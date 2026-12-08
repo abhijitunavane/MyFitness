@@ -97,7 +97,7 @@ struct WorkoutStoreTests {
         let store = makeStore(tempDir())
         store.save(custom())
         store.save(custom(title: "Renamed"))
-        #expect(store.all.count == 3)
+        #expect(store.all.count == WorkoutTimeline.bundledIDs.count + 1)
         #expect(store.timeline("abcdefghijk")?.title == "Renamed")
     }
 
@@ -106,7 +106,7 @@ struct WorkoutStoreTests {
         let store = makeStore(dir)
         store.delete("cbKkB3POqaY")
         #expect(store.timeline("cbKkB3POqaY") == nil)
-        #expect(makeStore(dir).all.map(\.videoID) == ["WxAkMuXERBE"])
+        #expect(makeStore(dir).all.map(\.videoID) == WorkoutTimeline.bundledIDs.filter { $0 != "cbKkB3POqaY" })
         #expect(store.hasHiddenOrEditedBuiltIns)
         store.restoreBuiltIns()
         #expect(store.all.map(\.videoID) == WorkoutTimeline.bundledIDs)
