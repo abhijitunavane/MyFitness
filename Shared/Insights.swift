@@ -47,6 +47,15 @@ enum Insights {
         var id: String { name }
     }
 
+    /// A personal record: above what this phase of the plan suggests, and heavier than ever before
+    /// for the exercise.
+    static func isNewPR(kg: Double, exercise: String, on date: Date, history: [WorkoutRecord], program: Program) -> Bool {
+        guard program.isAbovePhase(kg, on: date) else { return false }
+        let before = history.filter { $0.start < date }.flatMap { $0.exercises ?? [] }
+            .filter { $0.name == exercise }.compactMap(\.kg).max() ?? 0
+        return kg > before
+    }
+
     /// Each exercise's heaviest weight (the first time it was lifted), heaviest first.
     static func heaviestPerExercise(_ records: [WorkoutRecord]) -> [ExerciseBest] {
         var best: [String: ExerciseBest] = [:]

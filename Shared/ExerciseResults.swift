@@ -75,12 +75,26 @@ extension WorkoutRecord {
 enum ExerciseWeights {
     /// The workout's exercises (not the cool-down), each at last time's weight, else `fallback`.
     /// 0 kg means the exercise is done without dumbbells.
-    static func initial(_ timeline: WorkoutTimeline, last: [Int: Double], fallback: Double) -> [ExerciseResult] {
+    static func initial(_ timeline: WorkoutTimeline, last: [Int: Double], fallback: Double,
+                        skipping: Set<Int> = []) -> [ExerciseResult] {
         var seen = Set<Int>()
-        return timeline.segments.filter { $0.kind == .work && $0.block != "Cool-down" }.compactMap { s in
+        return timeline.segments.filter { $0.kind == .work && $0.block != "Cool-down" && !skipping.contains($0.exerciseNumber) }
+            .compactMap { s in
             guard seen.insert(s.exerciseNumber).inserted else { return nil }
             return ExerciseResult(name: s.name, exerciseNumber: s.exerciseNumber, kg: last[s.exerciseNumber] ?? fallback)
         }
+    }
+
+    /// "Same for all": every exercise at `kg`, except those done without dumbbells.
+    static func setAll(_ list: [ExerciseResult], to kg: Double, keepingAtZero: Set<Int>) -> [ExerciseResult] {
+        list.map { var e = $0; e.kg = keepingAtZero.contains(e.exerciseNumber) ? 0 : kg; return e }
+    }
+
+    /// Only the exercises the watch recorded as done, when it sent them.
+    static func toSave(_ list: [ExerciseResult], done: [ExerciseResult]?) -> [ExerciseResult] {
+        guard let done, !done.isEmpty else { return list }
+        let numbers = Set(done.map(\.exerciseNumber))
+        return list.filter { numbers.contains($0.exerciseNumber) }
     }
 
     /// The weight used for the most exercises (the heavier on a tie); nil with no dumbbells at all.

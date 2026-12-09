@@ -305,8 +305,8 @@ final class WorkoutManager: NSObject, ObservableObject {
 
     // MARK: Live numbers
 
-    private func received(heartRate: Double?, activeEnergy: Double?) {
-        if let heartRate, !isEnding { heartRates.add(heartRate, at: Date()) }
+    private func received(heartRate: Double?, activeEnergy: Double?, measuredAt: Date? = nil) {
+        if let heartRate, !isEnding { heartRates.add(heartRate, at: measuredAt ?? Date()) }
         let new = LiveMetrics(heartRate: heartRate ?? metrics?.heartRate,
                               activeEnergy: activeEnergy ?? metrics?.activeEnergy ?? 0,
                               sentAt: Date())
@@ -342,13 +342,14 @@ extension WorkoutManager: HKLiveWorkoutBuilderDelegate {
 
     nonisolated func workoutBuilder(_ workoutBuilder: HKLiveWorkoutBuilder, didCollectDataOf collectedTypes: Set<HKSampleType>) {
         let bpm = HKUnit.count().unitDivided(by: .minute())
-        let heartRate = collectedTypes.contains(HKQuantityType(.heartRate))
-            ? workoutBuilder.statistics(for: HKQuantityType(.heartRate))?.mostRecentQuantity()?.doubleValue(for: bpm)
-            : nil
+        let hrStats = collectedTypes.contains(HKQuantityType(.heartRate)) ? workoutBuilder.statistics(for: HKQuantityType(.heartRate)) : nil
+        let heartRate = hrStats?.mostRecentQuantity()?.doubleValue(for: bpm)
+        // When the reading was taken: it can arrive a few seconds late.
+        let measuredAt = hrStats?.mostRecentQuantityDateInterval()?.end
         let energy = collectedTypes.contains(HKQuantityType(.activeEnergyBurned))
             ? workoutBuilder.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie())
             : nil
         guard heartRate != nil || energy != nil else { return }
-        Task { @MainActor in self.received(heartRate: heartRate, activeEnergy: energy) }
+        Task { @MainActor in self.received(heartRate: heartRate, activeEnergy: energy, measuredAt: measuredAt) }
     }
 }

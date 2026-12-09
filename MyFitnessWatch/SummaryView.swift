@@ -8,12 +8,14 @@ struct SummaryView: View {
     let done: (Double?) -> Void
     @State private var kg: Double
     private let usesDumbbells: Bool
+    private let startKg: Double
 
     init(record: WorkoutRecord, done: @escaping (Double?) -> Void) {
         self.record = record
         self.done = done
         let last = UserDefaults.standard.object(forKey: Self.key(record.videoID)) as? Double
-        _kg = State(initialValue: record.dumbbellKg ?? last ?? 2)
+        startKg = record.dumbbellKg ?? last ?? 2
+        _kg = State(initialValue: startKg)
         usesDumbbells = record.videoID.flatMap { WorkoutTimeline.find($0) }?.usesDumbbells ?? false
     }
 
@@ -52,7 +54,8 @@ struct SummaryView: View {
                 Button("Done") {
                     let picked = usesDumbbells ? DumbbellWeight.clamped(kg) : nil
                     if let picked { UserDefaults.standard.set(picked, forKey: Self.key(record.videoID)) }
-                    done(picked)
+                    // Only a weight turned to here goes to the phone: it mustn't undo the phone's summary.
+                    done(picked == DumbbellWeight.clamped(startKg) ? nil : picked)
                 }
                 .tint(Theme.work)
             }

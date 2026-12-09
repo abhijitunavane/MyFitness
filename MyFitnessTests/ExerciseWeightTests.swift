@@ -35,6 +35,28 @@ struct ExerciseWeightTests {
         #expect(list[1].kg == 5)
     }
 
+    @Test func leavesOutAlwaysSkippedExercises() throws {
+        let list = ExerciseWeights.initial(try timeline(), last: [:], fallback: 5, skipping: [2, 3])
+        #expect(list.count == 28)
+        #expect(!list.contains { $0.exerciseNumber == 2 })
+    }
+
+    @Test func sameForAllLeavesNoWeightExercisesAlone() {
+        let list = [ExerciseResult(name: "A", exerciseNumber: 1, kg: 4), ExerciseResult(name: "Kicks", exerciseNumber: 2, kg: 0)]
+        let set = ExerciseWeights.setAll(list, to: 6, keepingAtZero: [2])
+        #expect(set.map(\.kg) == [6, 0])
+        let down = ExerciseWeights.setAll(set, to: 0, keepingAtZero: [2])
+        #expect(ExerciseWeights.setAll(down, to: 3, keepingAtZero: [2]).map(\.kg) == [3, 0])   // back up from 0
+    }
+
+    @Test func onlyTheExercisesDoneAreSavedWhenTheWatchSaidWhich() {
+        let list = [1, 2, 3].map { ExerciseResult(name: "\($0)", exerciseNumber: $0, kg: 5) }
+        let done = [ExerciseResult(name: "1", exerciseNumber: 1, averageHeartRate: 140, peakHeartRate: 150),
+                    ExerciseResult(name: "3", exerciseNumber: 3, averageHeartRate: 140, peakHeartRate: 150)]
+        #expect(ExerciseWeights.toSave(list, done: done).map(\.exerciseNumber) == [1, 3])
+        #expect(ExerciseWeights.toSave(list, done: nil).count == 3)
+    }
+
     @Test func lastTimeIsTheNewestWeightForEachExercise() {
         let log = tempLog()
         log.upsert(record(start: day, [ExerciseResult(name: "A", exerciseNumber: 1, kg: 4), ExerciseResult(name: "B", exerciseNumber: 2, kg: 3)]))
@@ -75,6 +97,15 @@ struct PhaseRecordTests {
         #expect(program.phaseTopKg(on: date(2027, 4, 10)) == 8)      // months 4-6
         #expect(program.isAbovePhase(6, on: date(2027, 1, 10)))
         #expect(!program.isAbovePhase(5, on: date(2027, 1, 10)))
+    }
+
+    @Test func aNewPRIsAboveThePhaseAndHeavierThanEverBefore() {
+        let history = [record(start: day, [ExerciseResult(name: "Goblet", exerciseNumber: 21, kg: 6)])]
+        let jan = date(2027, 1, 10)                                     // phase top 5 kg
+        #expect(!Insights.isNewPR(kg: 6, exercise: "Goblet", on: jan, history: history, program: program))   // done before
+        #expect(Insights.isNewPR(kg: 6.5, exercise: "Goblet", on: jan, history: history, program: program))
+        #expect(Insights.isNewPR(kg: 6, exercise: "Arnold", on: jan, history: history, program: program))
+        #expect(!Insights.isNewPR(kg: 5, exercise: "Arnold", on: jan, history: history, program: program))  // within the phase
     }
 
     @Test func heaviestPerExerciseAcrossWorkouts() {

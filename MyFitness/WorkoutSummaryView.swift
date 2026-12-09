@@ -9,6 +9,8 @@ struct WorkoutSummaryView: View {
     @State private var kg: Double?
     /// Each exercise's weight; nil until the screen fills it in from last time.
     @State private var weights: [ExerciseResult]?
+    /// Exercises done without dumbbells (0 kg last time): "Same for all" leaves them alone.
+    @State private var noWeight: Set<Int> = []
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -60,7 +62,7 @@ struct WorkoutSummaryView: View {
                 Section {
                     let value = kg ?? suggestedKg(record)
                     Stepper(value: Binding(get: { value }, set: { setAll(DumbbellWeight.clamped($0)) }),
-                            in: 0...DumbbellWeight.maximum, step: DumbbellWeight.step) {
+                            in: DumbbellWeight.step...DumbbellWeight.maximum, step: DumbbellWeight.step) {
                         VStack(alignment: .leading) {
                             Text(DumbbellWeight.text(value)).font(.title3.bold()).monospacedDigit()
                             Text("Same for all").font(.caption).foregroundStyle(Theme.muted)
@@ -75,7 +77,7 @@ struct WorkoutSummaryView: View {
                     } header: {
                         Text("Per exercise")
                     } footer: {
-                        Text("Filled in from last time on this video. 0 kg: done without dumbbells. A weight above this phase of the plan gets a PR mark.")
+                        Text("Filled in from last time on this video. 0 kg: done without dumbbells. PR: above this phase of the plan and heavier than ever before.")
                     }
                 }
             }
@@ -89,7 +91,9 @@ struct WorkoutSummaryView: View {
                 Button("Done") {
                     if usesDumbbells {
                         log.setDumbbellKg(chosenKg(record), for: id)
-                        if let weights { log.setExerciseWeights(weights, for: id) }
+                        if let weights {
+                            log.setExerciseWeights(ExerciseWeights.toSave(weights, done: log.record(id)?.exercises), for: id)
+                        }
                     }
                     dismiss()
                 }
@@ -102,7 +106,7 @@ struct WorkoutSummaryView: View {
         var r = record
         if usesDumbbells {
             r.dumbbellKg = chosenKg(record)
-            if let weights { r.exercises = ExerciseResult.merge(r.exercises, weights) }
+            if let weights { r.exercises = ExerciseResult.merge(r.exercises, ExerciseWeights.toSave(weights, done: r.exercises)) }
         }
         return r
     }
@@ -115,22 +119,29 @@ struct WorkoutSummaryView: View {
     private func fillWeights(_ record: WorkoutRecord) {
         guard usesDumbbells, weights == nil, let videoID = record.videoID,
               let timeline = WorkoutTimeline.find(videoID) else { return }
-        weights = ExerciseWeights.initial(timeline, last: log.lastExerciseKg(videoID: videoID), fallback: suggestedKg(record))
+        let list = ExerciseWeights.initial(timeline, last: log.lastExerciseKg(videoID: videoID), fallback: suggestedKg(record),
+                                           skipping: SkipStore.shared.skipped(videoID))
+        noWeight = Set(list.filter { $0.kg == 0 }.map(\.exerciseNumber))
+        weights = list
     }
 
     private func setAll(_ value: Double) {
         kg = value
-        weights = weights?.map { var e = $0; if e.kg != 0 { e.kg = value }; return e }
+        weights = weights.map { ExerciseWeights.setAll($0, to: value, keepingAtZero: noWeight) }
     }
 
     private func exerciseRow(_ i: Int, record: WorkoutRecord) -> some View {
         let e = weights?[i] ?? ExerciseResult(name: "", exerciseNumber: 0)
         let value = e.kg ?? 0
-        return Stepper(value: Binding(get: { value }, set: { weights?[i].kg = DumbbellWeight.clamped($0) }),
+        return Stepper(value: Binding(get: { value }, set: { v in
+            let kg = DumbbellWeight.clamped(v)
+            weights?[i].kg = kg
+            if kg == 0 { noWeight.insert(e.exerciseNumber) } else { noWeight.remove(e.exerciseNumber) }
+        }),
                        in: 0...DumbbellWeight.maximum, step: DumbbellWeight.step) {
             HStack {
                 Text(e.name).lineLimit(2)
-                if Program.current.isAbovePhase(value, on: record.start) {
+                if Insights.isNewPR(kg: value, exercise: e.name, on: record.start, history: log.records, program: Program.current) {
                     Text("PR").font(.caption2.bold()).foregroundStyle(.black)
                         .padding(.horizontal, 5).padding(.vertical, 2).background(Theme.work, in: RoundedRectangle(cornerRadius: 5))
                 }
@@ -144,7 +155,9 @@ struct WorkoutSummaryView: View {
     private func phaseRecord(_ record: WorkoutRecord) -> String? {
         let program = Program.current
         let top = program.phaseTopKg(on: record.start)
-        guard let best = (weights ?? []).filter({ ($0.kg ?? 0) > top }).max(by: { ($0.kg ?? 0) < ($1.kg ?? 0) }),
+        guard let best = (weights ?? []).filter({
+                  Insights.isNewPR(kg: $0.kg ?? 0, exercise: $0.name, on: record.start, history: log.records, program: program)
+              }).max(by: { ($0.kg ?? 0) < ($1.kg ?? 0) }),
               let kg = best.kg else { return nil }
         return "New PR: \(DumbbellWeight.text(kg)) \(best.name), above this phase's \(DumbbellWeight.text(top))"
     }

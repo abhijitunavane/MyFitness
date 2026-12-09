@@ -15,13 +15,14 @@ struct ProgressScreen: View {
         NavigationStack {
             List {
                 Section { totals }
+                let year = Insights.yearGrid(log.records, today: .now)
                 Section {
-                    YearHeatmap(weeks: Insights.yearGrid(log.records, today: .now)) { heatDay = $0 }
+                    YearHeatmap(weeks: year) { heatDay = $0 }
                 } header: {
                     HStack {
                         Text("Your year")
                         Spacer()
-                        Text("\(Insights.workoutsInYearGrid(Insights.yearGrid(log.records, today: .now))) workouts")
+                        Text("\(Insights.workoutsInYearGrid(year)) logged")
                     }
                 } footer: {
                     Text("Lime: a workout. Dark green: a walk. Tap a day to see it. Longest run: \(program.bestStreak(log.records, today: .now)) days.")

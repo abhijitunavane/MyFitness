@@ -120,7 +120,6 @@ final class WorkoutLog: ObservableObject {
         records.filter { calendar.isDate($0.start, inSameDayAs: day) }
     }
 
-    /// The weight last used for this video, to suggest next time.
     /// Each exercise's newest weight on this video, by exercise number.
     func lastExerciseKg(videoID: String) -> [Int: Double] {
         var out: [Int: Double] = [:]
@@ -137,6 +136,7 @@ final class WorkoutLog: ObservableObject {
         save()
     }
 
+    /// The weight last used for this video, to suggest next time.
     func lastDumbbellKg(videoID: String) -> Double? {
         records.first { $0.videoID == videoID && $0.dumbbellKg != nil }?.dumbbellKg
     }
