@@ -1,6 +1,7 @@
 import HealthKit
 import OSLog
 import WatchKit
+import WidgetKit
 
 private let log = Logger(subsystem: "com.abhicodes.myfitness.watchkitapp", category: "workout")
 
@@ -31,6 +32,10 @@ final class WorkoutManager: NSObject, ObservableObject {
     var onMetrics: ((LiveMetrics) -> Void)?
     /// Called with the saved workout's numbers, for the phone's workout log.
     var onRecord: ((WorkoutRecord) -> Void)?
+    /// Asks the phone to close its player (which saves its side) once the video has ended.
+    var onFinished: (() -> Void)?
+    private var finishEnder = FinishedWorkoutEnder(grace: 5)
+    private var endResender = EndResender(interval: 5)
 
     private let store = HKHealthStore()
     private var session: HKWorkoutSession?
@@ -66,7 +71,15 @@ final class WorkoutManager: NSObject, ObservableObject {
         if timeline != nil { self.timeline = timeline }
         if let snapshot, !isRunning, ended.allowsStart(snapshot.workoutID) { Task { await start(activity) } }
         if snapshot == nil, isRunning { end() }
+        if let snapshot, !isRunning, activity == .video,
+           endResender.shouldAsk(workoutID: snapshot.workoutID, ended: ended, finished: isAtEnd(snapshot), at: Date()) {
+            onFinished?()
+        }
         update(now: Date())
+    }
+
+    private func isAtEnd(_ snapshot: WorkoutSnapshot) -> Bool {
+        timeline?.position(at: snapshot.estimatedTime(at: Date()), skipping: Set(snapshot.skipped)).phase == .finished
     }
 
     /// Re-checks where the workout is: once a second, and whenever a snapshot arrives.
@@ -89,6 +102,14 @@ final class WorkoutManager: NSObject, ObservableObject {
         recorder.update(segment: position?.segment, isPlaying: snapshot.isPlaying, at: now)
         playCues(at: time, snapshot: snapshot)
         addSegments(recorder.takeNew(), to: builder)
+
+        // The video reached its end: finish without waiting for End (after the "done" cue).
+        if finishEnder.shouldEnd(finished: position?.phase == .finished, at: now) {
+            log.info("Video finished, ending workout")
+            if activity == .video { onFinished?() }
+            end()
+            return
+        }
 
         switch (snapshot.isPlaying, session.state) {
         case (false, .running): session.pause()
@@ -124,6 +145,7 @@ final class WorkoutManager: NSObject, ObservableObject {
             self.builder = builder
             recorder = SegmentRecorder()
             cues = CueTracker(maxStep: 2.5)
+            finishEnder = FinishedWorkoutEnder(grace: 5)
             metrics = nil
             summary = nil
             if case .walk = activity {
@@ -200,6 +222,9 @@ final class WorkoutManager: NSObject, ObservableObject {
         // Opening a video and closing it again isn't a workout (the same rule as the phone's log).
         guard record.isWorthKeeping else { return }
         summary = record
+        // Any workout counts as training today, whatever the plan said; credited to the day it ended.
+        DoneDays.shared.markDone(end)
+        WidgetCenter.shared.reloadAllTimelines()
         if workoutID != WorkoutSnapshot.unidentified { onRecord?(record) }
     }
 

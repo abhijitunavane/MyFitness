@@ -26,6 +26,7 @@ struct MyFitnessWatchApp: App {
                     session.activate()
                     workout.onMetrics = { [session] in session.send($0) }
                     workout.onRecord = { [session] in session.send($0) }
+                    workout.onFinished = { [session] in session.send(WatchCommand.end) }
                     WaterTracker.shared.onChange = { [session] in session.send($0) }
                 }
                 .onChange(of: session.snapshot) { _, snapshot in

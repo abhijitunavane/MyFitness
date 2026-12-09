@@ -6,6 +6,11 @@ import WidgetKit
 struct TodayEntry: TimelineEntry {
     let date: Date
     var plan: PlannedWorkout { Program.current.plan(on: date) }
+    /// A workout was finished on this day (on the watch): show it as done.
+    var isDone: Bool { DoneDays.shared.isDone(on: date) }
+    var tomorrow: PlannedWorkout {
+        Program.current.plan(on: Calendar.current.date(byAdding: .day, value: 1, to: date) ?? date)
+    }
 }
 
 struct TodayProvider: TimelineProvider {
@@ -27,24 +32,27 @@ struct TodayComplicationView: View {
 
     var body: some View {
         let plan = entry.plan
+        let done = entry.isDone
+        let icon = done ? "checkmark.circle.fill" : plan.icon
         switch family {
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
-                Label("Today", systemImage: plan.icon).font(.headline).foregroundStyle(Theme.work)
+                Label("Today", systemImage: icon).font(.headline).foregroundStyle(Theme.work)
                 Text(plan.mediumTitle).font(.body).lineLimit(1)
-                Text(Program.current.complicationDetail(on: entry.date)).font(.caption).foregroundStyle(.secondary)
-                    .lineLimit(1)
+                Text(DoneDays.complicationLine(done: done, tomorrow: entry.tomorrow.shortTitle)
+                     ?? Program.current.complicationDetail(on: entry.date))
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         case .accessoryInline:
-            Label(plan.shortTitle, systemImage: plan.icon)
+            Label(done ? "Done · \(plan.shortTitle)" : plan.shortTitle, systemImage: icon)
         case .accessoryCorner:
-            Image(systemName: plan.icon).font(.title2)
-                .widgetLabel(plan.shortTitle)
+            Image(systemName: icon).font(.title2)
+                .widgetLabel(done ? "Done" : plan.shortTitle)
         default:
             VStack(spacing: 0) {
-                Image(systemName: plan.icon).font(.title3)
-                Text(plan.shortTitle).font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.6)
+                Image(systemName: icon).font(.title3)
+                Text(done ? "Done" : plan.shortTitle).font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.6)
             }
         }
     }
@@ -65,7 +73,7 @@ struct TodayComplication: Widget {
                 .containerBackground(.clear, for: .widget)
         }
         .configurationDisplayName("Today's Workout")
-        .description("What the weekly routine has for today.")
+        .description("What the weekly routine has for today, and when it's done.")
         .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline, .accessoryCorner])
     }
 }

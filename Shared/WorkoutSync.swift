@@ -126,6 +126,24 @@ struct EndedWorkouts {
     func allowsStart(_ id: UUID) -> Bool {
         id == WorkoutSnapshot.unidentified || !ids.contains(id)
     }
+
+    func contains(_ id: UUID) -> Bool { id != WorkoutSnapshot.unidentified && ids.contains(id) }
+}
+
+/// The watch ended a finished video workout but the phone's player is still open (the End didn't
+/// reach it): ask again every few seconds while the phone keeps sending that workout at its end.
+struct EndResender {
+    let interval: TimeInterval
+    private var lastAsked: Date?
+
+    init(interval: TimeInterval) { self.interval = interval }
+
+    mutating func shouldAsk(workoutID: UUID, ended: EndedWorkouts, finished: Bool, at now: Date) -> Bool {
+        guard finished, ended.contains(workoutID) else { return false }
+        if let lastAsked, now.timeIntervalSince(lastAsked) < interval { return false }
+        lastAsked = now
+        return true
+    }
 }
 
 /// Every video's "always skip" list, sent from the phone so the watch's timer workouts skip the same
