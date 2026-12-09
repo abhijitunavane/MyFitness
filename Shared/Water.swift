@@ -18,8 +18,29 @@ struct WaterPlan: Codable, Equatable {
     /// nil = Off: no ring, just today's total.
     var goalMl: Int?
     var reminderOn = true
+    /// Once a day at `reminderHour`:`reminderMinute`, every so often between two times, or at set times.
+    var reminderMode = ReminderMode.once
     var reminderHour = 15
     var reminderMinute = 0
+    var reminderEveryMinutes = 60
+    /// Minutes after midnight: the window for "every", and for spreading set times.
+    var reminderFromMinute = 9 * 60
+    var reminderUntilMinute = 21 * 60
+    /// Minutes after midnight, sorted, for "at times".
+    var reminderTimes = [9 * 60, 15 * 60, 21 * 60]
+    /// Skip a reminder you're ahead of (see `expectedMl`).
+    var onlyIfBehind = true
+
+    enum ReminderMode: String, Codable, CaseIterable {
+        case once, every, times
+        var title: String {
+            switch self {
+            case .once: "Once"
+            case .every: "Every"
+            case .times: "At times"
+            }
+        }
+    }
 
     static let standard = WaterPlan(sizes: [WaterSize(name: "Glass", ml: 250), WaterSize(name: "Bottle", ml: 750)],
                                     goalMl: 3000)
@@ -63,33 +84,119 @@ struct WaterPlan: Codable, Equatable {
 
     // MARK: Reminder
 
-    /// The reminder goes out only while under half the goal.
-    func needsReminder(totalMl: Double) -> Bool {
-        guard reminderOn, let goal = goalMl else { return false }
-        return totalMl < Double(goal) / 2
+    static let everyChoices = [30, 60, 90, 120, 180]
+    static let maxTimes = 12
+    static let spreadChoices = [2, 3, 4, 6, 8]
+    /// iOS keeps 64 pending notifications per app; workout reminders need some of them.
+    static let maxPendingReminders = 40
+
+    /// The day's reminder times, in minutes after midnight.
+    var reminderMinutes: [Int] {
+        switch reminderMode {
+        case .once:
+            return [reminderHour * 60 + reminderMinute]
+        case .every:
+            guard reminderUntilMinute >= reminderFromMinute, reminderEveryMinutes > 0 else { return [] }
+            return Array(stride(from: reminderFromMinute, through: reminderUntilMinute, by: reminderEveryMinutes))
+        case .times:
+            return Array(Set(reminderTimes)).sorted()
+        }
     }
 
-    /// When to remind over the next `days` days. Today counts only if the time is still ahead
-    /// and the total is still under half the goal.
-    func reminderDates(from now: Date, todayTotalMl: Double, days: Int, calendar: Calendar = .current) -> [Date] {
-        guard reminderOn, goalMl != nil else { return [] }
+    /// Where you'd be by a reminder: the k-th of the day's n reminders expects k/(n+1) of the goal
+    /// (half the goal for a single one). nil without a goal or for a time that isn't a reminder.
+    func expectedMl(atMinute minute: Int) -> Double? {
+        let all = reminderMinutes
+        guard let goal = goalMl, let i = all.firstIndex(of: minute) else { return nil }
+        return Double(goal) * Double(i + 1) / Double(all.count + 1)
+    }
+
+    /// The reminders to schedule over the next `days` days, at most `maxPendingReminders`. Today's
+    /// are checked against today's total: none once the goal is reached, and with `onlyIfBehind`
+    /// none you're already ahead of. Later days' are all kept: the app re-plans after each drink.
+    func reminders(from now: Date, todayTotalMl: Double, days: Int, calendar: Calendar = .current) -> [WaterReminder] {
+        guard reminderOn else { return [] }
         let today = calendar.startOfDay(for: now)
-        var dates: [Date] = []
-        var offset = 0
-        while dates.count < days {
-            defer { offset += 1 }
-            guard let day = calendar.date(byAdding: .day, value: offset, to: today),
-                  let at = calendar.date(bySettingHour: reminderHour, minute: reminderMinute, second: 0, of: day)
-            else { continue }
-            if offset == 0, at <= now || !needsReminder(totalMl: todayTotalMl) { continue }
-            dates.append(at)
+        let goalMet = goalMl.map { todayTotalMl >= Double($0) } ?? false
+        var result: [WaterReminder] = []
+        for offset in 0..<days {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: today) else { continue }
+            for minute in reminderMinutes {
+                guard let at = calendar.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: day),
+                      at > now else { continue }
+                let expected = expectedMl(atMinute: minute)
+                if offset == 0 {
+                    if goalMet { continue }
+                    if onlyIfBehind, let expected, todayTotalMl >= expected { continue }
+                }
+                result.append(WaterReminder(date: at, expectedMl: expected, isToday: offset == 0))
+                if result.count == Self.maxPendingReminders { return result }
+            }
         }
-        return dates
+        return result
+    }
+
+    @discardableResult
+    mutating func addTime(_ minute: Int) -> Bool {
+        guard (0..<24 * 60).contains(minute), !reminderTimes.contains(minute),
+              reminderTimes.count < Self.maxTimes else { return false }
+        reminderTimes.append(minute)
+        reminderTimes.sort()
+        return true
+    }
+
+    /// Removes a time, but never the last one.
+    mutating func removeTime(_ minute: Int) {
+        guard Set(reminderTimes).subtracting([minute]).count > 0 else { return }
+        reminderTimes.removeAll { $0 == minute }
+    }
+
+    /// Changes a time where it is, so its row (and an open picker) stays put; `reminderMinutes`
+    /// sorts and drops repeats.
+    mutating func changeTime(_ old: Int, to new: Int) {
+        guard let i = reminderTimes.firstIndex(of: old), (0..<24 * 60).contains(new) else { return }
+        reminderTimes[i] = new
+    }
+
+    /// The quick picks: `count` times spread evenly from `reminderFromMinute` to
+    /// `reminderUntilMinute`, each to the nearest quarter hour.
+    mutating func spreadTimes(_ count: Int) {
+        let from = reminderFromMinute, until = max(reminderUntilMinute, reminderFromMinute)
+        guard count > 1 else { reminderTimes = [from]; return }
+        let step = Double(until - from) / Double(count - 1)
+        let times = (0..<count).map { i in Int(((Double(from) + step * Double(i)) / 15).rounded()) }
+        reminderTimes = Array(Set(times.map { min($0 * 15, 24 * 60 - 15) })).sorted()
+    }
+
+    static func partOfDay(_ minute: Int) -> String {
+        switch minute {
+        case ..<(12 * 60): "Morning"
+        case ..<(17 * 60): "Afternoon"
+        default: "Evening"
+        }
     }
 
     static let reminderIDPrefix = "water-reminder."
     var reminderTitle: String { "Time for some water" }
-    var reminderBody: String { "You're under half of your \(WaterFormat.amount(goalMl ?? 0)) goal today." }
+
+    /// Today's reminders say where you are; later days' only where you'd be (today's total is
+    /// unknown when they're scheduled). The amount you'd be at is shown to the nearest 50 ml.
+    func reminderBody(_ reminder: WaterReminder, totalMl: Double) -> String {
+        let goal = goalMl.map { WaterFormat.amount($0) }
+        let expected = reminder.expectedMl.map { WaterFormat.amount(Int(($0 / 50).rounded()) * 50) }
+        switch (reminder.isToday, goal, expected) {
+        case (true, let goal?, let expected?):
+            return totalMl < (reminder.expectedMl ?? 0)
+                ? "\(WaterFormat.total(totalMl)) so far. You'd be at \(expected) by now to reach \(goal) today."
+                : "\(WaterFormat.total(totalMl)) so far of your \(goal) goal."
+        case (false, let goal?, let expected?):
+            return "Aim for \(expected) by now to reach \(goal) today."
+        case (true, _, _):
+            return "\(WaterFormat.total(totalMl)) so far today."
+        default:
+            return "A glass now keeps you going."
+        }
+    }
 
     /// The days (start of day, as given) whose total reached the goal.
     func goalMetDays(_ totals: [Date: Double]) -> Set<Date> {
@@ -106,6 +213,30 @@ struct WaterPlan: Codable, Equatable {
         return context.merging([Self.messageKey: data]) { _, new in new }
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case sizes, goalMl, reminderOn, reminderMode, reminderHour, reminderMinute, reminderEveryMinutes
+        case reminderFromMinute, reminderUntilMinute, reminderTimes, onlyIfBehind
+    }
+
+    /// Fields added later fall back to their defaults, so an older saved plan (or an older
+    /// watch's) still loads.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sizes = try c.decode([WaterSize].self, forKey: .sizes)
+        goalMl = try c.decodeIfPresent(Int.self, forKey: .goalMl)
+        reminderOn = try c.decodeIfPresent(Bool.self, forKey: .reminderOn) ?? reminderOn
+        reminderMode = try c.decodeIfPresent(ReminderMode.self, forKey: .reminderMode) ?? reminderMode
+        reminderHour = try c.decodeIfPresent(Int.self, forKey: .reminderHour) ?? reminderHour
+        reminderMinute = try c.decodeIfPresent(Int.self, forKey: .reminderMinute) ?? reminderMinute
+        reminderEveryMinutes = try c.decodeIfPresent(Int.self, forKey: .reminderEveryMinutes) ?? reminderEveryMinutes
+        reminderFromMinute = try c.decodeIfPresent(Int.self, forKey: .reminderFromMinute) ?? reminderFromMinute
+        reminderUntilMinute = try c.decodeIfPresent(Int.self, forKey: .reminderUntilMinute) ?? reminderUntilMinute
+        reminderTimes = try c.decodeIfPresent([Int].self, forKey: .reminderTimes) ?? reminderTimes
+        onlyIfBehind = try c.decodeIfPresent(Bool.self, forKey: .onlyIfBehind) ?? onlyIfBehind
+        // Before the modes, a goal of Off meant no reminder (the switch was greyed out but on).
+        if !c.contains(.reminderMode), goalMl == nil { reminderOn = false }
+    }
+
     init(sizes: [WaterSize], goalMl: Int?) {
         self.sizes = sizes
         self.goalMl = goalMl
@@ -116,6 +247,54 @@ struct WaterPlan: Codable, Equatable {
               let plan = try? JSONDecoder().decode(WaterPlan.self, from: data) else { return nil }
         self = plan
     }
+}
+
+/// One scheduled reminder: when, and how much you'd have drunk by then (nil without a goal).
+struct WaterReminder: Equatable {
+    let date: Date
+    let expectedMl: Double?
+    /// Scheduled knowing today's total; later days' don't know theirs yet.
+    let isToday: Bool
+
+    func id(calendar: Calendar = .current) -> String {
+        let p = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        return WaterPlan.reminderIDPrefix + String(format: "%04d-%02d-%02dT%02d:%02d",
+                                                   p.year ?? 0, p.month ?? 0, p.day ?? 0, p.hour ?? 0, p.minute ?? 0)
+    }
+}
+
+/// The reminder's buttons: log one of your sizes, or remind again in 30 minutes.
+enum WaterReminderAction: Equatable {
+    case log(WaterSize)
+    case snooze
+
+    static let categoryID = "water.reminder"
+    static let snoozeMinutes = 30
+    private static let logPrefix = "water.log."
+
+    var identifier: String {
+        switch self {
+        case .log(let size): Self.logPrefix + size.id.uuidString
+        case .snooze: "water.snooze"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .log(let size): "Log \(size.name), \(WaterFormat.amount(size.ml))"
+        case .snooze: "Remind me in \(Self.snoozeMinutes) min"
+        }
+    }
+
+    /// nil for a size that has since been deleted.
+    init?(identifier: String, plan: WaterPlan) {
+        if identifier == Self.snooze.identifier { self = .snooze; return }
+        guard identifier.hasPrefix(Self.logPrefix),
+              let size = plan.sizes.first(where: { Self.log($0).identifier == identifier }) else { return nil }
+        self = .log(size)
+    }
+
+    static func all(for plan: WaterPlan) -> [WaterReminderAction] { plan.sizes.map { .log($0) } + [.snooze] }
 }
 
 /// Today's water: the total against the goal.

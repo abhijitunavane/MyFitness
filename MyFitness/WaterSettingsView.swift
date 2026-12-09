@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings → Water: your sizes, the daily goal and the afternoon reminder.
+/// Settings → Water: your sizes, the daily goal and the reminders.
 struct WaterSettingsView: View {
     @ObservedObject private var settings = WaterSettings.shared
     @State private var editing: WaterSize?
@@ -57,17 +57,33 @@ struct WaterSettingsView: View {
             }
 
             Section {
-                Toggle("Nudge me if I'm behind", isOn: $settings.plan.reminderOn)
-                    .disabled(settings.plan.goalMl == nil)
-                if settings.plan.reminderOn, settings.plan.goalMl != nil {
-                    DatePicker("Check at", selection: reminderTime, displayedComponents: .hourAndMinute)
+                Toggle("Remind me", isOn: $settings.plan.reminderOn)
+                if settings.plan.reminderOn {
+                    Picker("How often", selection: $settings.plan.reminderMode) {
+                        ForEach(WaterPlan.ReminderMode.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    switch settings.plan.reminderMode {
+                    case .once:
+                        DatePicker("Check at", selection: minuteBinding(get: { $0.reminderHour * 60 + $0.reminderMinute },
+                                                                        set: { $0.reminderHour = $1 / 60; $0.reminderMinute = $1 % 60 }),
+                                   displayedComponents: .hourAndMinute)
+                    case .every:
+                        everyRows
+                    case .times:
+                        timesRows
+                    }
+                    Toggle("Only if I'm behind", isOn: $settings.plan.onlyIfBehind)
+                        .disabled(settings.plan.goalMl == nil)
                 }
             } header: {
-                Text("Reminder")
+                Text("Reminders")
             } footer: {
-                Text(settings.plan.goalMl == nil
-                     ? "Set a goal to get a reminder."
-                     : "One notification, only if you're under half your goal at that time.")
+                Text(reminderFooter)
+            }
+
+            if settings.plan.reminderOn, let summary = reminderSummary {
+                Section("Today") { Text(summary).font(.subheadline).foregroundStyle(.secondary) }
             }
 
             Section {
@@ -92,15 +108,138 @@ struct WaterSettingsView: View {
         }
     }
 
-    private var reminderTime: Binding<Date> {
+    @ViewBuilder private var everyRows: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Every")
+            HStack(spacing: 8) {
+                ForEach(WaterPlan.everyChoices, id: \.self) { minutes in
+                    chip(Self.duration(minutes), on: settings.plan.reminderEveryMinutes == minutes) {
+                        settings.plan.reminderEveryMinutes = minutes
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        DatePicker("From", selection: minuteBinding(get: { $0.reminderFromMinute }, set: { $0.reminderFromMinute = $1 }),
+                   displayedComponents: .hourAndMinute)
+        DatePicker("Until", selection: minuteBinding(get: { $0.reminderUntilMinute }, set: { $0.reminderUntilMinute = $1 }),
+                   displayedComponents: .hourAndMinute)
+    }
+
+    @ViewBuilder private var timesRows: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Quick pick, spread from \(Self.clock(settings.plan.reminderFromMinute)) to \(Self.clock(settings.plan.reminderUntilMinute))")
+                .font(.subheadline).foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                ForEach(WaterPlan.spreadChoices, id: \.self) { n in
+                    chip("\(n)×", on: settings.plan.reminderTimes.count == n && spreadMatches(n)) {
+                        settings.plan.spreadTimes(n)
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        // Keyed by position, not by the time: editing a time keeps its row (and its open picker).
+        ForEach(settings.plan.reminderTimes.indices, id: \.self) { i in
+            let minute = settings.plan.reminderTimes[i]
+            DatePicker(WaterPlan.partOfDay(minute),
+                       selection: minuteBinding(get: { $0.reminderTimes.indices.contains(i) ? $0.reminderTimes[i] : 0 },
+                                                set: { plan, new in
+                                                    guard plan.reminderTimes.indices.contains(i) else { return }
+                                                    plan.reminderTimes[i] = new
+                                                }),
+                       displayedComponents: .hourAndMinute)
+                .deleteDisabled(settings.plan.reminderTimes.count <= 1)
+        }
+        .onDelete { offsets in
+            guard settings.plan.reminderTimes.count > offsets.count else { return }
+            settings.plan.reminderTimes.remove(atOffsets: offsets)
+        }
+        if settings.plan.reminderTimes.count < WaterPlan.maxTimes {
+            Button {
+                settings.plan.addTime(nextFreeTime)
+            } label: {
+                Label("Add a time", systemImage: "plus").foregroundStyle(Theme.water)
+            }
+        }
+    }
+
+    /// An hour after the last time (or before the first), on a free slot.
+    private var nextFreeTime: Int {
+        let times = settings.plan.reminderTimes
+        let candidates = [(times.last ?? 540) + 60, (times.first ?? 540) - 60] + Array(stride(from: 0, to: 24 * 60, by: 30))
+        return candidates.first { (0..<24 * 60).contains($0) && !times.contains($0) } ?? 0
+    }
+
+    private func spreadMatches(_ n: Int) -> Bool {
+        var copy = settings.plan
+        copy.spreadTimes(n)
+        return copy.reminderTimes == settings.plan.reminderTimes
+    }
+
+    private var reminderFooter: String {
+        let plan = settings.plan
+        guard plan.reminderOn else { return "No water reminders." }
+        let behind = plan.goalMl == nil
+            ? "Set a goal to skip the reminders you're ahead of."
+            : nil
+        switch plan.reminderMode {
+        case .once:
+            return behind ?? (plan.onlyIfBehind ? "One notification, only if you're under half your goal at that time."
+                                                : "One notification every day at that time.")
+        case .every, .times:
+            return behind ?? (plan.onlyIfBehind
+                ? "Behind means under where you'd be by then to reach your goal at the end of the day. A reminder you're ahead of is skipped, and they stop once you reach the goal."
+                : "Every reminder comes until you reach your goal for the day.")
+        }
+    }
+
+    /// "13 reminders, 09:00 to 21:00. Next at 13:00." for the modes with several a day.
+    private var reminderSummary: String? {
+        let plan = settings.plan
+        guard plan.reminderMode != .once else { return nil }
+        let minutes = plan.reminderMinutes
+        guard let first = minutes.first, let last = minutes.last else { return "No times: “Until” is before “From”." }
+        let now = Calendar.current.dateComponents([.hour, .minute], from: Date())
+        let nowMinute = (now.hour ?? 0) * 60 + (now.minute ?? 0)
+        let next = plan.reminders(from: Date(), todayTotalMl: WaterTracker.shared.todayMl, days: 1).first
+        let count = minutes.count == 1 ? "1 reminder" : "\(minutes.count) reminders"
+        var text = "\(count) a day, \(Self.clock(first)) to \(Self.clock(last)). \(minutes.filter { $0 <= nowMinute }.count) already passed"
+        if let next {
+            let p = Calendar.current.dateComponents([.hour, .minute], from: next.date)
+            text += ", next at \(Self.clock((p.hour ?? 0) * 60 + (p.minute ?? 0)))."
+        } else {
+            text += ". No more today."
+        }
+        return text
+    }
+
+    static func clock(_ minute: Int) -> String { String(format: "%02d:%02d", minute / 60, minute % 60) }
+
+    static func duration(_ minutes: Int) -> String {
+        minutes < 60 ? "\(minutes) min" : (minutes % 60 == 0 ? "\(minutes / 60) h" : "\(Double(minutes) / 60) h")
+    }
+
+    /// A time of day in the plan (minutes after midnight) as a DatePicker binding.
+    private func minuteBinding(get: @escaping (WaterPlan) -> Int, set: @escaping (inout WaterPlan, Int) -> Void) -> Binding<Date> {
         Binding {
-            Calendar.current.date(bySettingHour: settings.plan.reminderHour, minute: settings.plan.reminderMinute,
-                                  second: 0, of: Date()) ?? Date()
+            let m = get(settings.plan)
+            return Calendar.current.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: Date()) ?? Date()
         } set: { date in
             let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
-            settings.plan.reminderHour = parts.hour ?? 15
-            settings.plan.reminderMinute = parts.minute ?? 0
+            set(&settings.plan, (parts.hour ?? 0) * 60 + (parts.minute ?? 0))
         }
+    }
+
+    private func chip(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize()
+                .padding(.horizontal, 10).frame(height: 36)
+                .background(on ? Theme.water : Theme.track, in: Capsule())
+                .foregroundStyle(on ? Theme.onWater : .primary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func stepButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {

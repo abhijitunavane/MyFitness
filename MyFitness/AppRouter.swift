@@ -109,6 +109,17 @@ extension AppRouter: UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             didReceive response: UNNotificationResponse,
                                             withCompletionHandler completionHandler: @escaping () -> Void) {
+        // A water reminder's button: log a drink or snooze, without opening the app.
+        if response.notification.request.content.categoryIdentifier == WaterReminderAction.categoryID {
+            let action = response.actionIdentifier
+            DispatchQueue.main.async {
+                Task { @MainActor in
+                    await WaterReminders.shared.handle(actionIdentifier: action)
+                    completionHandler()
+                }
+            }
+            return
+        }
         let id = response.notification.request.content.userInfo[Self.videoIDKey] as? String
         DispatchQueue.main.async {
             MainActor.assumeIsolated {

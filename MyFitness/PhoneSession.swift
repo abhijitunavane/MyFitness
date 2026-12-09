@@ -152,7 +152,7 @@ extension PhoneSession: WCSessionDelegate {
         Task { @MainActor in
             // Counted at once: the watch's Health sample reaches this phone later.
             WaterTracker.shared.receiveFromWatch(logged)
-            WaterReminders.shared.reschedule()
+            WaterReminders.shared.drinkLogged(logged)
             WaterReminders.shared.refreshAndReschedule()
         }
         return true

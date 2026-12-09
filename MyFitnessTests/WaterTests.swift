@@ -124,46 +124,6 @@ struct WaterTests {
 
     // MARK: Reminder
 
-    @Test func remindsOnlyWhenUnderHalfTheGoal() {
-        var plan = WaterPlan.standard
-        #expect(plan.needsReminder(totalMl: 1499))
-        #expect(!plan.needsReminder(totalMl: 1500))
-        plan.reminderOn = false
-        #expect(!plan.needsReminder(totalMl: 0))
-        plan.reminderOn = true
-        plan.goalMl = nil
-        #expect(!plan.needsReminder(totalMl: 0))
-    }
-
-    @Test func reminderDaysSkipTodayOnceOnTrackOrPast() {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = TimeZone(identifier: "Europe/London")!
-        let plan = WaterPlan.standard
-        let morning = cal.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 9))!
-        let behind = plan.reminderDates(from: morning, todayTotalMl: 500, days: 3, calendar: cal)
-        #expect(behind.map { cal.component(.day, from: $0) } == [7, 8, 9])
-        #expect(behind.allSatisfy { cal.component(.hour, from: $0) == 15 })
-
-        let onTrack = plan.reminderDates(from: morning, todayTotalMl: 1600, days: 3, calendar: cal)
-        #expect(onTrack.map { cal.component(.day, from: $0) } == [8, 9, 10])
-
-        let evening = cal.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 18))!
-        let late = plan.reminderDates(from: evening, todayTotalMl: 0, days: 2, calendar: cal)
-        #expect(late.map { cal.component(.day, from: $0) } == [8, 9])
-
-        var off = plan
-        off.reminderOn = false
-        #expect(off.reminderDates(from: morning, todayTotalMl: 0, days: 3, calendar: cal).isEmpty)
-    }
-
-    @Test func reminderWording() {
-        var plan = WaterPlan.standard
-        #expect(plan.reminderTitle == "Time for some water")
-        #expect(plan.reminderBody == "You're under half of your 3 L goal today.")
-        plan.goalMl = 2250
-        #expect(plan.reminderBody == "You're under half of your 2.25 L goal today.")
-    }
-
     @Test func reminderIDsAreTheirOwn() {
         #expect(WaterPlan.reminderIDPrefix == "water-reminder.")
         #expect(!WaterPlan.reminderIDPrefix.hasPrefix("workout-reminder"))

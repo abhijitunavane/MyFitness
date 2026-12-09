@@ -37,6 +37,10 @@ final class BodyLog: ObservableObject {
         .appendingPathComponent("body.json"))
 
     @Published private(set) var all: [BodyEntry] = []
+    /// The height for BMI, in cm: typed here or read from Health.
+    @Published private(set) var heightCm: Double?
+    /// When the height was typed here or measured in Health.
+    private var heightDate: Date?
     private let fileURL: URL
     /// Health samples deleted here; never merged in again.
     private var dismissed: Set<UUID> = []
@@ -44,6 +48,8 @@ final class BodyLog: ObservableObject {
     private struct Saved: Codable {
         var entries: [BodyEntry]
         var dismissed: Set<UUID>
+        var heightCm: Double?
+        var heightDate: Date?
     }
 
     init(fileURL: URL) {
@@ -52,6 +58,8 @@ final class BodyLog: ObservableObject {
         if let saved = try? JSONDecoder().decode(Saved.self, from: data) {
             all = saved.entries.sorted { $0.date < $1.date }
             dismissed = saved.dismissed
+            heightCm = saved.heightCm
+            heightDate = saved.heightDate
         } else if let list = try? JSONDecoder().decode([BodyEntry].self, from: data) {   // before dismissed was kept
             all = list.sorted { $0.date < $1.date }
         }
@@ -70,6 +78,24 @@ final class BodyLog: ObservableObject {
     func delete(_ id: UUID) {
         if let hid = all.first(where: { $0.id == id })?.healthID { dismissed.insert(hid) }
         all.removeAll { $0.id == id }
+        save()
+    }
+
+    /// Sets the height typed here; one outside 100–250 cm is ignored.
+    func setHeight(_ cm: Double, at date: Date = Date()) {
+        guard BMI.heightRange.contains(cm) else { return }
+        heightCm = cm
+        heightDate = date
+        save()
+    }
+
+    /// Health's latest height: taken only if measured after the one here, so a save to Health
+    /// that failed (or a read that started before Save) never undoes an edit.
+    func mergeHealthHeight(_ cm: Double, measuredAt: Date) {
+        guard BMI.heightRange.contains(cm), heightDate.map({ measuredAt > $0 }) ?? true else { return }
+        guard cm != heightCm || heightDate != measuredAt else { return }
+        heightCm = cm
+        heightDate = measuredAt
         save()
     }
 
@@ -96,7 +122,7 @@ final class BodyLog: ObservableObject {
     private func save() {
         do {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try JSONEncoder().encode(Saved(entries: all, dismissed: dismissed)).write(to: fileURL, options: .atomic)
+            try JSONEncoder().encode(Saved(entries: all, dismissed: dismissed, heightCm: heightCm, heightDate: heightDate)).write(to: fileURL, options: .atomic)
         } catch {
             print("BodyLog: couldn't save: \(error)")
         }

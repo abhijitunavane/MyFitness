@@ -17,7 +17,8 @@ enum BodyHealth {
         kind == .weight ? .gramUnit(with: .kilo) : .meterUnit(with: .centi)
     }
 
-    private static var types: Set<HKQuantityType> { [type(.weight), type(.waist)] }
+    private static let heightType = HKQuantityType(.height)
+    private static var types: Set<HKQuantityType> { [type(.weight), type(.waist), heightType] }
 
     static func authorize() async -> Bool {
         guard HKHealthStore.isHealthDataAvailable() else { return false }
@@ -73,5 +74,32 @@ enum BodyHealth {
             }
         }
         bodyLog.mergeHealthSamples(samples)
+        await refreshHeight(into: bodyLog)
+    }
+
+    /// Takes Health's latest height, if it has one.
+    private static func refreshHeight(into bodyLog: BodyLog) async {
+        let descriptor = HKSampleQueryDescriptor(predicates: [.quantitySample(type: heightType)],
+                                                 sortDescriptors: [SortDescriptor(\.startDate, order: .reverse)], limit: 1)
+        do {
+            if let latest = try await descriptor.result(for: store).first {
+                bodyLog.mergeHealthHeight(latest.quantity.doubleValue(for: .meterUnit(with: .centi)).rounded(toPlaces: 1),
+                                          measuredAt: latest.startDate)
+            }
+        } catch {
+            log.error("Reading height failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Sets the height here and saves it to Health as the latest height.
+    static func saveHeight(_ cm: Double, in bodyLog: BodyLog = .shared) async {
+        let now = Date()
+        bodyLog.setHeight(cm, at: now)
+        guard await authorize() else { return }
+        let sample = HKQuantitySample(type: heightType, quantity: HKQuantity(unit: .meterUnit(with: .centi), doubleValue: cm),
+                                      start: now, end: now)
+        do { try await store.save(sample) } catch {
+            log.error("Saving height failed: \(error.localizedDescription, privacy: .public)")
+        }
     }
 }
