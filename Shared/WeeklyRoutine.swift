@@ -3,7 +3,17 @@ import Foundation
 
 /// What to do on each day of the week, Monday first. Editable; the default is the routine in CLAUDE.md.
 struct WeeklyRoutine: Equatable, Codable {
+    enum Mode: String, Codable { case byWeekday, inOrder }
+
     var days: [PlannedWorkout]
+    /// By weekday (the default), or in order: the next step is the one after the last done.
+    var mode: Mode = .byWeekday
+    /// The steps for "in order"; starts as the week's days.
+    var order: [PlannedWorkout]
+    /// Where "in order" is today, worked out on the phone from the log (see `Rotation`).
+    var anchor: RotationAnchor?
+    /// The step "in order" started from, and on which day; counted on from here each time.
+    var rotationStart: RotationAnchor?
 
     static let standard = WeeklyRoutine(days: [
         .video(PlannedWorkout.bodyweightHIIT), .video(PlannedWorkout.dumbbellHIIT),
@@ -13,7 +23,10 @@ struct WeeklyRoutine: Equatable, Codable {
 
     static let dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
-    init(days: [PlannedWorkout]) { self.days = days }
+    init(days: [PlannedWorkout]) {
+        self.days = days
+        order = days
+    }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -22,6 +35,11 @@ struct WeeklyRoutine: Equatable, Codable {
             throw DecodingError.dataCorruptedError(forKey: .days, in: c, debugDescription: "A week has 7 days")
         }
         self.days = days
+        mode = try c.decodeIfPresent(Mode.self, forKey: .mode) ?? .byWeekday
+        let order = try c.decodeIfPresent([PlannedWorkout].self, forKey: .order) ?? days
+        self.order = order.isEmpty ? days : order
+        anchor = try c.decodeIfPresent(RotationAnchor.self, forKey: .anchor)
+        rotationStart = try c.decodeIfPresent(RotationAnchor.self, forKey: .rotationStart)
     }
 
     /// The plan for a Gregorian weekday (1 = Sunday … 7 = Saturday).
@@ -34,12 +52,45 @@ struct WeeklyRoutine: Equatable, Codable {
 
     func dayNames(using videoID: String) -> [String] { indices(using: videoID).map { Self.dayNames[$0] } }
 
-    /// Makes the video's days rest days; returns which days changed.
+    /// Makes the video's days rest days (and its steps in the order); returns which days changed.
     @discardableResult
     mutating func removeVideo(_ videoID: String) -> [Int] {
         let changed = indices(using: videoID)
         for i in changed { days[i] = .easyWalkOrRest }
+        order = order.map { $0 == .video(videoID) ? .easyWalkOrRest : $0 }
         return changed
+    }
+}
+
+/// "In order" is at step `index` on `day` (the start of that day).
+struct RotationAnchor: Codable, Equatable {
+    var day: Date
+    var index: Int
+}
+
+/// Works out where "in order" is from what was done: a video step is done by any workout (not a
+/// walk), a walk step by anything, and a rest step passes by itself at the end of its day.
+enum Rotation {
+    static func anchor(order: [PlannedWorkout], records: [WorkoutRecord], from start: Date, startIndex: Int = 0,
+                       today: Date, calendar: Calendar = .current) -> RotationAnchor {
+        let todayStart = calendar.startOfDay(for: today)
+        guard !order.isEmpty else { return RotationAnchor(day: todayStart, index: 0) }
+        let byDay = Dictionary(grouping: records) { calendar.startOfDay(for: $0.start) }
+        var index = min(max(startIndex, 0), order.count - 1)
+        var day = calendar.startOfDay(for: start)
+        while day < todayStart {
+            let done = byDay[day] ?? []
+            let advances: Bool
+            switch order[index] {
+            case .video: advances = done.contains { $0.kind != .walk }
+            case .briskWalk: advances = !done.isEmpty
+            case .easyWalkOrRest: advances = true
+            }
+            if advances { index = (index + 1) % order.count }
+            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+            day = next
+        }
+        return RotationAnchor(day: todayStart, index: index)
     }
 }
 
@@ -113,6 +164,26 @@ final class PlanSettings: ObservableObject {
         start = monday
         defaults.set(monday.timeIntervalSince1970, forKey: Self.startKey)
         onChange?()
+    }
+
+    /// Switches "in order" on (with `next` as today's step) or back to weekdays.
+    func useOrder(_ on: Bool, next: Int, today: Date = Date(), calendar: Calendar = .current) {
+        var r = routine
+        r.mode = on ? .inOrder : .byWeekday
+        if on {
+            let start = RotationAnchor(day: calendar.startOfDay(for: today), index: min(max(next, 0), max(r.order.count - 1, 0)))
+            r.rotationStart = start
+            r.anchor = start
+        }
+        routine = r
+    }
+
+    /// Where "in order" is today, from the log; changes (and syncs) only when it moved.
+    func refreshRotation(records: [WorkoutRecord], today: Date = Date(), calendar: Calendar = .current) {
+        guard routine.mode == .inOrder, let start = routine.rotationStart else { return }
+        let anchor = Rotation.anchor(order: routine.order, records: records, from: start.day, startIndex: start.index,
+                                     today: today, calendar: calendar)
+        if anchor != routine.anchor { routine.anchor = anchor }
     }
 
     /// The watch's copy: whatever the phone sent.

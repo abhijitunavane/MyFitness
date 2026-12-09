@@ -98,7 +98,15 @@ struct Program {
     static let standard = Program(start: Calendar.current.date(from: DateComponents(year: 2026, month: 11, day: 30))!)
 
     func plan(on date: Date) -> PlannedWorkout {
-        routine.plan(weekday: calendar.component(.weekday, from: date))
+        guard routine.mode == .inOrder, !routine.order.isEmpty else {
+            return routine.plan(weekday: calendar.component(.weekday, from: date))
+        }
+        // From where the phone last worked it out, one step a day after that (no misses assumed).
+        let anchor = routine.anchor ?? RotationAnchor(day: calendar.startOfDay(for: start), index: 0)
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: anchor.day),
+                                           to: calendar.startOfDay(for: date)).day ?? 0
+        let n = routine.order.count
+        return routine.order[((anchor.index + days) % n + n) % n]
     }
 
     /// 1-based program week; days before the start count as week 1.

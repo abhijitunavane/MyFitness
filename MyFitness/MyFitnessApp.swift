@@ -30,10 +30,13 @@ struct MyFitnessApp: App {
                    onDismiss: { router.sheetDismissed() }) { request in
                 NavigationStack { WorkoutDetailView(timeline: request.item, startsAtOnce: true) }
             }
+            // "In order": a logged workout moves the next step on (synced to the watch).
+            .onReceive(WorkoutLog.shared.$records) { PlanSettings.shared.refreshRotation(records: $0) }
             // Keep two weeks of reminders ahead, whenever the app comes back.
             // A video asked for from a notification opens once the app is fully in front.
             .onChange(of: scenePhase, initial: true) { _, phase in
                 guard phase == .active else { return }
+                PlanSettings.shared.refreshRotation(records: WorkoutLog.shared.records)
                 ReminderScheduler.shared.reschedule()
                 WaterReminders.shared.refreshAndReschedule()
                 router.openPending(sceneIsActive: true)
