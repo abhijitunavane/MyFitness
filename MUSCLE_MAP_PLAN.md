@@ -19,6 +19,9 @@ highlight those points, make it shareable on various platforms."*
 - **Your own shape (section 3.5):** the body is drawn at the owner's build, from BMI and, when
   logged, waist. So the muscles light up on a body that looks like his. It is honest: no
   exaggeration, and private by default.
+- **His sex (section 3.7):** a male or female body, read from Apple Health. The app asks once if
+  Health doesn't say, and it can be changed in Settings. The BMI shape adds width where each body
+  typically carries it.
 - **Before → now (section 3.6):** the body morphs from its shape at the program start (or any chosen
   date) to today's, with the training since then lighting up. It can be watched in the app, shown as
   a "then" outline behind today's body, and shared as a short video if the owner chooses.
@@ -508,7 +511,47 @@ polite) and the MIT notice for the 2D art.
 - A soft outer glow on the top three muscles of the week (2D: a blurred copy of the path underneath;
   3D: emissive).
 - Labels in Space Grotesk, numbers in Inter, as elsewhere.
-- Male and female body variants: a setting, defaulting to the owner's.
+- Male and female bodies, chosen from the owner's sex (section 3.7).
+
+### 3.7 A body of the owner's sex
+
+The body is male or female to match the owner, so the map and the shape in section 3.5 look like
+*him*. It's a pure choice of art; the muscle data and the maths don't change.
+
+- **Where it comes from:**
+  1. **Apple Health.** Read the biological sex characteristic (`HKHealthStore.biologicalSex()`),
+     which is set in the Health app.
+     - It needs one more read type, `HKCharacteristicType(.biologicalSex)`, in the existing
+       HealthKit authorisation.
+     - It's read-only and never written.
+  2. **If Health says "other" or "not set", or access is denied,** ask once on first opening the map:
+     "Which body should the map show? Male · Female". The answer is saved.
+  3. **Settings → Muscle map → Body** always lets the owner change it. The setting wins over Health.
+- **Stored** as `BodyKind: male | female` in the same place as the other muscle-map settings, and
+  sent to the watch with the map. The watch draws the same body.
+- **2D art:** react-native-body-highlighter already ships male and female front and back views. The
+  same 15 region names exist in both, and the art-coverage test (section 1.6) runs for **both**
+  bodies.
+- **3D:** MakeHuman's sex slider gives male and female bodies with the **same mesh topology**.
+  - **Cheapest:** export the female body as one more shape key (`female`) on the same mesh. The 15
+    painted regions then follow automatically, and the switch can even animate.
+  - **If one mesh can't carry both convincingly** (proportions differ a lot), ship two USDZ files
+    with identical region and shape-key names. The spike decides.
+- **The shape from BMI differs by sex** (section 3.5): the warp's width profile is set per body.
+  - **Male:** more of the extra width goes to the belly and waist.
+  - **Female:** more goes to the hips and thighs.
+
+  This follows typical fat distribution, so the same BMI looks right on each body. The
+  waist-to-height mapping stays the same for both (its 0.5 cut-off is used for men and women alike).
+- **Share cards** use the owner's body kind, but the shape stays the reference build unless "Use my
+  shape" is on (section 4.3). Being male or female on its own isn't treated as a body number.
+- **Tests first:**
+  - Health male or female → that body.
+  - Other, not set or an error → nil, so the app asks.
+  - A saved setting beats Health.
+  - The art-coverage test runs per body.
+  - The warp profile differs per body at the same `BodyShape`, and both are identity at the
+    reference.
 
 ### 3.5 A body that looks like yours (shape from BMI)
 
@@ -717,7 +760,8 @@ most motivating screen in the feature, and the most private.
    - reached from the editor chip.
 8. **Timeline editor: unmapped chip and muscle dots** next to each exercise row.
 9. **Settings → Muscle map:**
-   - body (male or female);
+   - body (male or female; filled in from Apple Health, see 3.7) and the one-time "Which body?"
+     question when Health doesn't say;
    - "Shape from my BMI" on or off (in the app);
    - "not a goal" muscles;
    - recovery speed;
@@ -764,6 +808,8 @@ Sizes: S ≈ a day, M ≈ 2–4 days, L ≈ a week+, XL ≈ 2 weeks+ (evenings, 
   estimated-week fallback.
 - 2D art: convert the MIT SVG front and back paths once into `Shared/Muscles/BodyPaths.json`, plus a
   tiny SVG-path parser (M/L/C/Q/Z, absolute and relative) to `Path`. Then `MuscleMap2DView`.
+- The male and female bodies from the start, picked from Apple Health's biological sex, with the
+  one-time question and the setting (section 3.7).
 - Progress card, full map screen (Volume and Balance modes; no recovery yet), workout summary block.
 - Share: the week card and the workout card with muscles, in 4:5 and 9:16, through the existing
   `ShareLink` path.
