@@ -10,6 +10,7 @@ struct MyFitnessApp: App {
         AppRouter.shared.activate()
         ReminderScheduler.shared.activate()
         WaterReminders.shared.activate()
+        FolderCopy.shared.activate()
         WorkoutActivityController.endLeftovers()
     }
 

@@ -7,6 +7,15 @@ struct SettingsView: View {
     @ObservedObject private var reminders = ReminderScheduler.shared
     @ObservedObject private var log = WorkoutLog.shared
     @ObservedObject private var cues = CueSettings.shared
+    @ObservedObject private var folderCopy = FolderCopy.shared
+    @State private var pickingFolder = false
+
+    private var folderFooter: String {
+        if let problem = folderCopy.problem { return problem }
+        var text = "Pick iCloud Drive › MyFitness: after each workout and body entry, workouts.csv, exercises.csv and body.csv are saved there. On the Mac, the MyFitness MCP server reads them, so Claude can answer questions about your log (setup: tools/mcp in the repo). Nothing leaves your iCloud."
+        if let last = folderCopy.lastWritten { text += " Last saved \(last.formatted(date: .omitted, time: .shortened))." }
+        return text
+    }
 
     var body: some View {
         NavigationStack {
@@ -42,10 +51,23 @@ struct SettingsView: View {
                 } footer: {
                     Text("Gemini builds a plan for a video without chapters. Restoring brings back the built-in workouts as they shipped; imported ones stay.")
                 }
-                Section("Data") {
+                Section {
                     ShareLink(item: WorkoutCSV(records: log.records), preview: SharePreview("MyFitness workouts.csv")) {
                         Label("Export workouts as CSV", systemImage: "square.and.arrow.up")
                     }
+                    Button { pickingFolder = true } label: {
+                        LabeledContent("Keep a copy in", value: folderCopy.folderName ?? "Choose a folder")
+                    }
+                    if folderCopy.folderName != nil {
+                        Button("Stop keeping a copy", role: .destructive) { folderCopy.stop() }
+                    }
+                } header: {
+                    Text("Your data")
+                } footer: {
+                    Text(folderFooter)
+                }
+                .fileImporter(isPresented: $pickingFolder, allowedContentTypes: [.folder]) { result in
+                    if case .success(let url) = result { folderCopy.choose(url) }
                 }
                 Section {
                     LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
