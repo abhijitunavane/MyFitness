@@ -33,6 +33,23 @@ struct WeightGoalTests {
         #expect(goal.plan([]) == nil)
     }
 
+    @Test func thePlanStartsWhenTheGoalWasSet() {
+        var g = WeightGoal(kg: 75, by: day(180))
+        g.setOn = day(100); g.startKg = 84
+        let plan = g.plan([w(-700, 95), w(0, 86)])!          // a weigh-in from two years ago in Health
+        #expect(plan.start == day(100) && plan.startKg == 84)
+    }
+
+    @Test func rateEndsAtTheLatestWeighIn() {
+        let entries = [w(0, 86), w(28, 83.6)]
+        #expect(WeightGoal.weeklyRate(entries, on: day(60)) == -0.6)
+    }
+
+    @Test func fasterThanTheBandIsTooFast() {
+        #expect(goal.status(latest: 84, rate: -0.9) == .losingFast)
+        #expect(goal.status(latest: 84, rate: -0.75) == .onTrack)
+    }
+
     @Test func toGoAndDefaultDate() {
         #expect(goal.toGo(latest: 84) == 9)
         #expect(goal.toGo(latest: 74) == 0)

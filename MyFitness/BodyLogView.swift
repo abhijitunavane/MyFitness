@@ -61,7 +61,7 @@ struct BodyLogView: View {
                     }
                     .buttonStyle(.plain)
                 } footer: {
-                    Text("The green band is 0.25–0.75 kg a week, a safe pace for fat loss; the dashed line goes straight to the goal.")
+                    Text("From when you set the goal: the green band is 0.25–0.75 kg a week, a safe pace for fat loss; the dashed line goes straight to the goal.")
                 }
             }
             Section("Entries") {
@@ -407,8 +407,14 @@ struct GoalEditor: View {
     @State private var kg: Double
     @State private var by: Date
     private let hasGoal: Bool
+    private let latest: Double?
+    private let setOn: Date?
+    private let startKg: Double?
 
     init(goal: WeightGoal?, latest: Double?, defaultDate: Date) {
+        self.latest = latest
+        setOn = goal?.setOn
+        startKg = goal?.startKg
         _kg = State(initialValue: goal?.kg ?? ((latest ?? 80) - 5).rounded())
         _by = State(initialValue: goal?.by ?? max(defaultDate, Date().addingTimeInterval(28 * 86_400)))
         hasGoal = goal != nil
@@ -430,7 +436,12 @@ struct GoalEditor: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { BodyLog.shared.setGoal(WeightGoal(kg: kg, by: by)); dismiss() }
+                    Button("Save") {
+                        // Kept from when the goal was first set, so the band doesn't move on an edit.
+                        BodyLog.shared.setGoal(WeightGoal(kg: kg, by: by, setOn: setOn ?? (latest == nil ? nil : Date()),
+                                                          startKg: startKg ?? latest))
+                        dismiss()
+                    }
                 }
             }
         }

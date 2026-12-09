@@ -5,11 +5,21 @@ import Foundation
 struct WeightGoal: Codable, Equatable {
     var kg: Double
     var by: Date
+    /// When the goal was set and the weight then: the band and line start there.
+    var setOn: Date?
+    var startKg: Double?
+
+    init(kg: Double, by: Date, setOn: Date? = nil, startKg: Double? = nil) {
+        self.kg = kg
+        self.by = by
+        self.setOn = setOn
+        self.startKg = startKg
+    }
 
     static let slowestKgPerWeek = 0.25
     static let fastestKgPerWeek = 0.75
-    /// Faster than this is losing too fast.
-    static let tooFastKgPerWeek = 1.0
+    /// Faster than the band is losing too fast.
+    static let tooFastKgPerWeek = fastestKgPerWeek
 
     enum Status: Equatable {
         case onTrack, behind, losingFast, reached
@@ -25,7 +35,7 @@ struct WeightGoal: Codable, Equatable {
             switch self {
             case .onTrack: return "Keep going at this pace."
             case .behind: return "Slower than 0.25 kg a week lately."
-            case .losingFast: return "Losing fast: eat a little more."
+            case .losingFast: return "Faster than 0.75 kg a week: eat a little more."
             case .reached: return "Set a new goal, or hold here."
             }
         }
@@ -34,7 +44,9 @@ struct WeightGoal: Codable, Equatable {
     /// Change in kg a week over the last 4 weeks (7-day averages at both ends); nil with under 2 weeks of data.
     static func weeklyRate(_ entries: [BodyEntry], on date: Date) -> Double? {
         let weights = entries.filter { $0.kind == .weight && $0.date <= date }.sorted { $0.date < $1.date }
-        guard let first = weights.first, let now = BodyStats.sevenDayAverage(weights, on: date) else { return nil }
+        // Up to the latest weigh-in, so a week without one doesn't hide the trend.
+        guard let first = weights.first, let date = weights.last?.date,
+              let now = BodyStats.sevenDayAverage(weights, on: date) else { return nil }
         let from = max(first.date, date.addingTimeInterval(-28 * 86_400))
         let days = date.timeIntervalSince(from) / 86_400
         guard days >= 14, let then = BodyStats.sevenDayAverage(weights, on: from) else { return nil }
@@ -44,7 +56,7 @@ struct WeightGoal: Codable, Equatable {
     func status(latest: Double, rate: Double?) -> Status? {
         if latest <= kg { return .reached }
         guard let rate else { return nil }
-        if rate <= -Self.tooFastKgPerWeek { return .losingFast }
+        if rate < -Self.tooFastKgPerWeek { return .losingFast }
         if rate > -Self.slowestKgPerWeek { return .behind }
         return .onTrack
     }
@@ -80,6 +92,7 @@ struct WeightGoal: Codable, Equatable {
     }
 
     func plan(_ entries: [BodyEntry]) -> Plan? {
+        if let setOn, let startKg { return Plan(start: setOn, startKg: startKg, goal: self) }
         guard let first = entries.filter({ $0.kind == .weight }).min(by: { $0.date < $1.date }) else { return nil }
         return Plan(start: first.date, startKg: first.value, goal: self)
     }

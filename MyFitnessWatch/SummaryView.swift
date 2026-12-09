@@ -54,8 +54,10 @@ struct SummaryView: View {
                 Button("Done") {
                     let picked = usesDumbbells ? DumbbellWeight.clamped(kg) : nil
                     if let picked { UserDefaults.standard.set(picked, forKey: Self.key(record.videoID)) }
-                    // Only a weight turned to here goes to the phone: it mustn't undo the phone's summary.
-                    done(picked == DumbbellWeight.clamped(startKg) ? nil : picked)
+                    // A phone video has the phone's own summary: only a weight turned to here goes, so it
+                    // doesn't undo that one. A timer workout's weight is only picked here: always sent.
+                    let unchanged = picked == DumbbellWeight.clamped(startKg)
+                    done(record.kind == .video && unchanged ? nil : picked)
                 }
                 .tint(Theme.work)
             }

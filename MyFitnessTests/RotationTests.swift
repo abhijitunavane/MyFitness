@@ -86,4 +86,44 @@ struct RotationTests {
         settings.useOrder(false, next: 0, today: date(9), calendar: cal)
         #expect(settings.routine.mode == .byWeekday)
     }
+
+    @Test func editingTheOrderKeepsTheSameStepNextByPosition() {
+        // [A, B, A, B, A, walk, rest] with step 5 (the third A) next; delete step 1.
+        #expect(Rotation.follow(next: 4, count: 7) { $0.remove(atOffsets: [0]) } == 3)
+        #expect(Rotation.follow(next: 4, count: 7) { $0.move(fromOffsets: [4], toOffset: 0) } == 0)
+        #expect(Rotation.follow(next: 4, count: 7) { $0.append(7) } == 4)
+        #expect(Rotation.follow(next: 4, count: 7) { $0.remove(atOffsets: [4]) } == 4)   // removed: what moved into its place
+    }
+
+    @Test func switchingBackToWeekdaysForgetsThePosition() {
+        let settings = PlanSettings(defaults: UserDefaults(suiteName: "plan-\(UUID())")!)
+        settings.useOrder(true, next: 1, today: date(7), calendar: cal)
+        settings.useOrder(false, next: 0, today: date(7), calendar: cal)
+        #expect(settings.routine.anchor == nil && settings.routine.rotationStart == nil)
+        #expect(settings.routine == .standard)
+    }
+
+    @Test func choosingNextAfterTrainingTodayMeansTomorrow() {
+        let settings = PlanSettings(defaults: UserDefaults(suiteName: "plan-\(UUID())")!)
+        settings.routine.order = order
+        settings.useOrder(true, next: 1, today: date(7, hour: 20), trainedToday: true, calendar: cal)
+        settings.refreshRotation(records: [record(7)], today: date(8), calendar: cal)
+        var p = Program(start: date(7, hour: 0), calendar: cal)
+        p.routine = settings.routine
+        #expect(p.plan(on: date(8)) == b)
+    }
+
+    @Test func pastDaysReplayTheLogForStreaks() {
+        // [A, rest]: A missed on 8 and 9, so 8 and 9 were A days (missed), not a rest day.
+        var p = Program(start: date(7, hour: 0), calendar: cal)
+        p.routine.mode = .inOrder
+        p.routine.order = [a, .easyWalkOrRest]
+        p.routine.rotationStart = RotationAnchor(day: cal.startOfDay(for: date(7)), index: 0)
+        let records = [record(7)]
+        p.routine.anchor = Rotation.anchor(order: p.routine.order, records: records, from: date(7, hour: 0), today: date(10), calendar: cal)
+        let past = p.pastPlans(records, through: date(10))
+        #expect(past[cal.startOfDay(for: date(8))] == .easyWalkOrRest)     // the rest after A on 7
+        #expect(past[cal.startOfDay(for: date(9))] == a)
+        #expect(p.streak(records, today: date(10)) == 0)
+    }
 }

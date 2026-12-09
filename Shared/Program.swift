@@ -109,6 +109,13 @@ struct Program {
         return routine.order[((anchor.index + days) % n + n) % n]
     }
 
+    /// "In order": what each past day's step really was, replayed from the log (so a missed workout
+    /// counts as missed, not as the rest day one-step-a-day would put there). Empty by weekday.
+    func pastPlans(_ records: [WorkoutRecord], through today: Date) -> [Date: PlannedWorkout] {
+        guard routine.mode == .inOrder, let start = routine.rotationStart else { return [:] }
+        return Rotation.steps(order: routine.order, records: records, from: start, until: today, calendar: calendar)
+    }
+
     /// 1-based program week; days before the start count as week 1.
     func week(on date: Date) -> Int {
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: start),
@@ -191,9 +198,10 @@ struct Program {
         let monday = calendar.date(byAdding: .day, value: (week(on: today) - 1) * 7,
                                    to: calendar.startOfDay(for: start))!
         let todayStart = calendar.startOfDay(for: today)
+        let past = pastPlans(records, through: today)
         return (0..<7).map { offset in
             let day = calendar.date(byAdding: .day, value: offset, to: monday)!
-            let plan = plan(on: day)
+            let plan = past[day] ?? plan(on: day)
             let done = records.contains { calendar.isDate($0.start, inSameDayAs: day) }
             let state: DayStatus.State
             if done { state = .done }
@@ -213,13 +221,14 @@ extension Program {
     /// only if a workout was done; today counts once done but doesn't break it before then.
     func streak(_ records: [WorkoutRecord], today: Date) -> Int {
         let doneDays = Set(records.map { calendar.startOfDay(for: $0.start) })
+        let past = pastPlans(records, through: today)
         let first = calendar.startOfDay(for: start)
         var day = calendar.startOfDay(for: today)
         var count = 0
         if !doneDays.contains(day) { day = calendar.date(byAdding: .day, value: -1, to: day)! }
         while day >= first {
             if doneDays.contains(day) { count += 1 }
-            else if !plan(on: day).isRestDay { break }
+            else if !(past[day] ?? plan(on: day)).isRestDay { break }
             day = calendar.date(byAdding: .day, value: -1, to: day)!
         }
         return count
@@ -228,12 +237,13 @@ extension Program {
     /// The longest streak since the program started, up to today.
     func bestStreak(_ records: [WorkoutRecord], today: Date) -> Int {
         let doneDays = Set(records.map { calendar.startOfDay(for: $0.start) })
+        let past = pastPlans(records, through: today)
         var day = calendar.startOfDay(for: start)
         let last = calendar.startOfDay(for: today)
         var best = 0, run = 0
         while day <= last {
             if doneDays.contains(day) { run += 1; best = max(best, run) }
-            else if !plan(on: day).isRestDay, day < last { run = 0 }
+            else if !(past[day] ?? plan(on: day)).isRestDay, day < last { run = 0 }
             day = calendar.date(byAdding: .day, value: 1, to: day)!
         }
         return best

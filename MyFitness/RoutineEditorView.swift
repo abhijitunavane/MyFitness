@@ -9,7 +9,7 @@ struct RoutineEditorView: View {
         Form {
             Section {
                 Picker("Routine", selection: Binding(get: { plan.routine.mode == .inOrder },
-                                                     set: { plan.useOrder($0, next: 0) })) {
+                                                     set: { plan.useOrder($0, next: todaysStepIndex, trainedToday: trainedToday) })) {
                     Text("By weekday").tag(false)
                     Text("In order").tag(true)
                 }
@@ -42,7 +42,7 @@ struct RoutineEditorView: View {
     private var orderSection: some View {
         Section {
             ForEach(Array(plan.routine.order.enumerated()), id: \.offset) { i, step in
-                Button { plan.useOrder(true, next: i) } label: {
+                Button { plan.useOrder(true, next: i, trainedToday: trainedToday) } label: {
                     HStack(spacing: 12) {
                         Text("\(i + 1)").monospacedDigit().foregroundStyle(.secondary).frame(width: 20)
                         Image(systemName: step.icon).foregroundStyle(Theme.work)
@@ -55,11 +55,11 @@ struct RoutineEditorView: View {
                     }
                 }
             }
-            .onMove { from, to in editOrder { $0.move(fromOffsets: from, toOffset: to) } }
-            .onDelete { offsets in editOrder { $0.remove(atOffsets: offsets) } }
+            .onMove { from, to in editOrder(move: (from, to)) }
+            .onDelete { offsets in editOrder(delete: offsets) }
             Menu {
                 ForEach(options(keeping: .easyWalkOrRest), id: \.self) { option in
-                    Button { editOrder { $0.append(option) } } label: { Label(option.title, systemImage: option.icon) }
+                    Button { editOrder(append: option) } label: { Label(option.title, systemImage: option.icon) }
                 }
             } label: {
                 Label("Add a step", systemImage: "plus")
@@ -67,28 +67,43 @@ struct RoutineEditorView: View {
         } header: {
             Text("The order")
         } footer: {
-            Text("Tap a step to make it next. Today, the watch and the watch face show the next step. A rest step is done by resting that day.")
+            Text("Tap a step to make it next (tomorrow's, if you've already trained today). Today, the watch and the watch face show the next step; a rest step is done by resting that day. Until you open MyFitness on the iPhone after a missed day, the watch face and reminders assume nothing was missed.")
         }
     }
 
-    /// Today's step.
+    @ObservedObject private var log = WorkoutLog.shared
+
+    private var trainedToday: Bool { !log.records(on: .now).isEmpty }
+
+    /// The step marked NEXT: the one the anchor gives (counted on from its day), by position.
     private var nextIndex: Int? {
-        let order = plan.routine.order
-        guard !order.isEmpty else { return nil }
-        let today = plan.program.plan(on: .now)
-        let anchor = plan.routine.anchor
-        if let anchor, Calendar.current.isDateInToday(anchor.day) { return anchor.index }
-        return order.firstIndex(of: today)
+        let n = plan.routine.order.count
+        guard n > 0, plan.routine.mode == .inOrder else { return nil }
+        let anchor = plan.routine.anchor ?? RotationAnchor(day: plan.start, index: 0)
+        let cal = Calendar.current
+        var days = cal.dateComponents([.day], from: cal.startOfDay(for: anchor.day), to: cal.startOfDay(for: .now)).day ?? 0
+        if trainedToday { days += 1 }                  // today's is done: the next is tomorrow's
+        return ((anchor.index + days) % n + n) % n
     }
 
-    /// Changes the order and keeps the same step next where it's still there.
-    private func editOrder(_ change: (inout [PlannedWorkout]) -> Void) {
-        let current = nextIndex.map { plan.routine.order[$0] }
+    /// Where "In order" starts when switched on: today's weekday's place in the order.
+    private var todaysStepIndex: Int { (Calendar.current.component(.weekday, from: .now) + 5) % 7 }
+
+    private func editOrder(move: (IndexSet, Int)? = nil, delete: IndexSet? = nil, append: PlannedWorkout? = nil) {
         var order = plan.routine.order
-        change(&order)
+        if let move { order.move(fromOffsets: move.0, toOffset: move.1) }
+        if let delete { order.remove(atOffsets: delete) }
+        if let append { order.append(append) }
         guard !order.isEmpty else { return }          // keep at least one step
+        let next = nextIndex.map { current in
+            Rotation.follow(next: current, count: plan.routine.order.count) { positions in
+                if let move { positions.move(fromOffsets: move.0, toOffset: move.1) }
+                if let delete { positions.remove(atOffsets: delete) }
+                if append != nil { positions.append(positions.count) }
+            }
+        } ?? 0
         plan.routine.order = order
-        plan.useOrder(true, next: current.flatMap { order.firstIndex(of: $0) } ?? 0)
+        plan.useOrder(true, next: next, trainedToday: trainedToday)
     }
 
     private var weekdaySection: some View {

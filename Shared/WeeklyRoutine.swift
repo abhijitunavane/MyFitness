@@ -68,6 +68,34 @@ struct RotationAnchor: Codable, Equatable {
     var index: Int
 }
 
+extension Rotation {
+    /// Where step `next` ends up after `change` is made to the order (by position, so a step that
+    /// appears more than once keeps its own place); a removed step gives way to the one after it.
+    static func follow(next: Int, count: Int, change: (inout [Int]) -> Void) -> Int {
+        var positions = Array(0..<count)
+        change(&positions)
+        if let i = positions.firstIndex(of: next) { return i }
+        let after = positions.firstIndex { $0 > next && $0 < count } ?? 0
+        return min(after, max(positions.count - 1, 0))
+    }
+
+    /// The step of each day from `start` up to (not including) `end`, replaying what was done.
+    static func steps(order: [PlannedWorkout], records: [WorkoutRecord], from start: RotationAnchor, until end: Date,
+                      calendar: Calendar = .current) -> [Date: PlannedWorkout] {
+        guard !order.isEmpty else { return [:] }
+        var out: [Date: PlannedWorkout] = [:]
+        var day = calendar.startOfDay(for: start.day)
+        let last = calendar.startOfDay(for: end)
+        while day < last {
+            let a = anchor(order: order, records: records, from: start.day, startIndex: start.index, today: day, calendar: calendar)
+            out[day] = order[a.index]
+            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+            day = next
+        }
+        return out
+    }
+}
+
 /// Works out where "in order" is from what was done: a video step is done by any workout (not a
 /// walk), a walk step by anything, and a rest step passes by itself at the end of its day.
 enum Rotation {
@@ -167,13 +195,19 @@ final class PlanSettings: ObservableObject {
     }
 
     /// Switches "in order" on (with `next` as today's step) or back to weekdays.
-    func useOrder(_ on: Bool, next: Int, today: Date = Date(), calendar: Calendar = .current) {
+    /// After a workout today, the chosen step is tomorrow's.
+    func useOrder(_ on: Bool, next: Int, today: Date = Date(), trainedToday: Bool = false, calendar: Calendar = .current) {
         var r = routine
         r.mode = on ? .inOrder : .byWeekday
         if on {
-            let start = RotationAnchor(day: calendar.startOfDay(for: today), index: min(max(next, 0), max(r.order.count - 1, 0)))
+            let day = calendar.startOfDay(for: today)
+            let from = trainedToday ? calendar.date(byAdding: .day, value: 1, to: day) ?? day : day
+            let start = RotationAnchor(day: from, index: min(max(next, 0), max(r.order.count - 1, 0)))
             r.rotationStart = start
             r.anchor = start
+        } else {
+            r.rotationStart = nil
+            r.anchor = nil
         }
         routine = r
     }
@@ -181,6 +215,7 @@ final class PlanSettings: ObservableObject {
     /// Where "in order" is today, from the log; changes (and syncs) only when it moved.
     func refreshRotation(records: [WorkoutRecord], today: Date = Date(), calendar: Calendar = .current) {
         guard routine.mode == .inOrder, let start = routine.rotationStart else { return }
+        guard start.day <= calendar.startOfDay(for: today) else { return }      // starts tomorrow
         let anchor = Rotation.anchor(order: routine.order, records: records, from: start.day, startIndex: start.index,
                                      today: today, calendar: calendar)
         if anchor != routine.anchor { routine.anchor = anchor }
