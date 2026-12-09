@@ -3,6 +3,78 @@ import Foundation
 /// The maths behind the Progress tab's insights: heart rate on the same video over time and
 /// personal records.
 enum Insights {
+    /// One exercise's heart rate, averaged over every time it was done.
+    struct Move: Hashable, Identifiable {
+        let name: String
+        let averageHeartRate: Double
+        let peakHeartRate: Double
+        let times: Int
+        var id: String { name }
+    }
+
+    struct HeatDay: Hashable, Identifiable {
+        enum Level: Hashable { case none, walk, workout, future }
+        let date: Date
+        let level: Level
+        let count: Int
+        var id: Date { date }
+    }
+
+    /// The last 53 weeks, Monday to Sunday, ending with this week: what was done on each day.
+    static func yearGrid(_ records: [WorkoutRecord], today: Date, calendar: Calendar = .current) -> [[HeatDay]] {
+        let todayStart = calendar.startOfDay(for: today)
+        let weekday = calendar.component(.weekday, from: todayStart)        // 1 = Sunday
+        let monday = calendar.date(byAdding: .day, value: -((weekday + 5) % 7), to: todayStart)!
+        let first = calendar.date(byAdding: .day, value: -52 * 7, to: monday)!
+        let byDay = Dictionary(grouping: records) { calendar.startOfDay(for: $0.start) }
+        return (0..<53).map { w in
+            (0..<7).map { d in
+                let day = calendar.date(byAdding: .day, value: w * 7 + d, to: first)!
+                let rs = byDay[day] ?? []
+                let level: HeatDay.Level = day > todayStart ? .future
+                    : rs.contains { $0.kind != .walk } ? .workout : rs.isEmpty ? .none : .walk
+                return HeatDay(date: day, level: level, count: rs.count)
+            }
+        }
+    }
+
+    static func workoutsInYearGrid(_ weeks: [[HeatDay]]) -> Int { weeks.joined().reduce(0) { $0 + $1.count } }
+
+    struct ExerciseBest: Hashable, Identifiable {
+        let name: String
+        let kg: Double
+        let date: Date
+        var id: String { name }
+    }
+
+    /// Each exercise's heaviest weight (the first time it was lifted), heaviest first.
+    static func heaviestPerExercise(_ records: [WorkoutRecord]) -> [ExerciseBest] {
+        var best: [String: ExerciseBest] = [:]
+        for r in records.sorted(by: { $0.start < $1.start }) {
+            for e in r.exercises ?? [] {
+                guard let kg = e.kg, kg > 0, kg > (best[e.name]?.kg ?? 0) else { continue }
+                best[e.name] = ExerciseBest(name: e.name, kg: kg, date: r.start)
+            }
+        }
+        return best.values.sorted { ($0.kg, $1.name) > ($1.kg, $0.name) }
+    }
+
+    /// The exercises with the highest peak heart rate over the last `days` days, by name.
+    static func hardestMoves(_ records: [WorkoutRecord], now: Date, days: Int = 28, limit: Int = 4) -> [Move] {
+        let since = now.addingTimeInterval(-Double(days) * 86_400)
+        var all: [String: [ExerciseResult]] = [:]
+        for r in records where r.start >= since {
+            for e in r.exercises ?? [] where e.peakHeartRate != nil { all[e.name, default: []].append(e) }
+        }
+        func mean(_ xs: [Double]) -> Double { (xs.reduce(0, +) / Double(xs.count)).rounded() }
+        return all.map { name, es in
+            Move(name: name, averageHeartRate: mean(es.compactMap(\.averageHeartRate)),
+                 peakHeartRate: mean(es.compactMap(\.peakHeartRate)), times: es.count)
+        }
+        .sorted { ($0.peakHeartRate, $0.averageHeartRate, $1.name) > ($1.peakHeartRate, $1.averageHeartRate, $0.name) }
+        .prefix(limit).map { $0 }
+    }
+
     struct HeartRatePoint: Hashable, Identifiable {
         let date: Date
         let bpm: Double

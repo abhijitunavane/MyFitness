@@ -20,6 +20,9 @@ struct WorkoutRecord: Codable, Identifiable, Hashable {
     var activeEnergy: Double?
     var averageHeartRate: Double?
     var dumbbellKg: Double?
+    /// Each exercise's heart rate (from the watch) and dumbbell weight (from the summary); nil in
+    /// records from before 9 Dec 2026.
+    var exercises: [ExerciseResult]?
 
     /// `other`'s values win where it has them; nothing known is wiped by a nil.
     func merging(_ other: WorkoutRecord) -> WorkoutRecord {
@@ -30,6 +33,7 @@ struct WorkoutRecord: Codable, Identifiable, Hashable {
         r.activeEnergy = other.activeEnergy ?? activeEnergy
         r.averageHeartRate = other.averageHeartRate ?? averageHeartRate
         r.dumbbellKg = other.dumbbellKg ?? dumbbellKg
+        r.exercises = ExerciseResult.merge(exercises, other.exercises)
         if r.videoID == nil { r.videoID = other.videoID }
         return r
     }
@@ -117,6 +121,22 @@ final class WorkoutLog: ObservableObject {
     }
 
     /// The weight last used for this video, to suggest next time.
+    /// Each exercise's newest weight on this video, by exercise number.
+    func lastExerciseKg(videoID: String) -> [Int: Double] {
+        var out: [Int: Double] = [:]
+        for r in records where r.videoID == videoID {           // newest first
+            for e in r.exercises ?? [] where out[e.exerciseNumber] == nil { if let kg = e.kg { out[e.exerciseNumber] = kg } }
+        }
+        return out
+    }
+
+    /// The weights picked in the summary, merged into what the watch sent.
+    func setExerciseWeights(_ weights: [ExerciseResult], for id: UUID) {
+        guard let i = records.firstIndex(where: { $0.id == id }) else { return }
+        records[i].exercises = ExerciseResult.merge(records[i].exercises, weights)
+        save()
+    }
+
     func lastDumbbellKg(videoID: String) -> Double? {
         records.first { $0.videoID == videoID && $0.dumbbellKg != nil }?.dumbbellKg
     }

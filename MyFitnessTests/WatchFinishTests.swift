@@ -81,6 +81,17 @@ struct WatchFinishTests {
         #expect(!ask(&resend, ended, id: UUID(), finished: true, at: t.addingTimeInterval(30)))  // a new workout
     }
 
+    @Test func asksAgainMidVideoWhenTheWatchEndedItOnPurpose() {
+        var ended = EndedWorkouts()
+        let id = UUID()
+        ended.markEnded(id)
+        var resend = EndResender(interval: 5)
+        let t = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(!ask(&resend, ended, id: id, finished: false, at: t))
+        resend.endedOnWatch(id)
+        #expect(ask(&resend, ended, id: id, finished: false, at: t.addingTimeInterval(1)))
+    }
+
     private func ask(_ r: inout EndResender, _ ended: EndedWorkouts, id: UUID, finished: Bool, at date: Date) -> Bool {
         r.shouldAsk(workoutID: id, ended: ended, finished: finished, at: date)
     }

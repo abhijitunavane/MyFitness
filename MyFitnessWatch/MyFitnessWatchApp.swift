@@ -102,7 +102,9 @@ struct RootView: View {
         }
         // Horizontal pages: vertical paging would take the Digital Crown, which means Back here.
         .tabViewStyle(.page)
-        .fullScreenCover(isPresented: Binding(get: { workout.isAskingStillWorkingOut }, set: { _ in })) {
+        // Closed some other way (the system dismissing it): take it as Keep going.
+        .fullScreenCover(isPresented: Binding(get: { workout.isAskingStillWorkingOut },
+                                              set: { if !$0, workout.isAskingStillWorkingOut { workout.keepGoing() } })) {
             StillWorkingOutView(title: timeline.title,
                                 position: timeline.position(at: snapshot.estimatedTime(at: .now), skipping: Set(snapshot.skipped)),
                                 keepGoing: { workout.keepGoing() },
@@ -137,6 +139,7 @@ struct StillWorkingOutView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+        .interactiveDismissDisabled()
     }
 
     private var where_: String {

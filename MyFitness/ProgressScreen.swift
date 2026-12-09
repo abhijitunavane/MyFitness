@@ -9,12 +9,54 @@ struct ProgressScreen: View {
     private var program: Program { planSettings.program }
     @ObservedObject private var bodyLog = BodyLog.shared
     @State private var hrVideo: String?
+    @State private var heatDay: Insights.HeatDay?
 
     var body: some View {
         NavigationStack {
             List {
                 Section { totals }
+                Section {
+                    YearHeatmap(weeks: Insights.yearGrid(log.records, today: .now)) { heatDay = $0 }
+                } header: {
+                    HStack {
+                        Text("Your year")
+                        Spacer()
+                        Text("\(Insights.workoutsInYearGrid(Insights.yearGrid(log.records, today: .now))) workouts")
+                    }
+                } footer: {
+                    Text("Lime: a workout. Dark green: a walk. Tap a day to see it. Longest run: \(program.bestStreak(log.records, today: .now)) days.")
+                }
                 Section("Personal records") { recordsList }
+                let moves = Insights.hardestMoves(log.records, now: .now)
+                if !moves.isEmpty {
+                    Section {
+                        ForEach(moves) { HardestMoveRow(name: $0.name, average: $0.averageHeartRate, peak: $0.peakHeartRate) }
+                    } header: {
+                        Text("Hardest moves · last 4 weeks")
+                    } footer: {
+                        Text("Ranked by peak heart rate, averaged over every time you did it.")
+                    }
+                }
+                let heaviest = Insights.heaviestPerExercise(log.records).prefix(5)
+                if !heaviest.isEmpty {
+                    Section {
+                        ForEach(Array(heaviest)) { best in
+                            HStack {
+                                Text(best.name)
+                                Spacer()
+                                Text(DumbbellWeight.text(best.kg)).bold().monospacedDigit()
+                                if program.isAbovePhase(best.kg, on: best.date) {
+                                    Text("PR").font(.caption2.bold()).foregroundStyle(.black).padding(.horizontal, 5)
+                                        .padding(.vertical, 2).background(Theme.work, in: RoundedRectangle(cornerRadius: 5))
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("Heaviest per exercise")
+                    } footer: {
+                        Text("PR: above what that phase of the plan suggests (\(program.phase(on: .now).title): \(program.phase(on: .now).weightRange)).")
+                    }
+                }
                 Section {
                     heartRate
                 } header: {
@@ -39,6 +81,22 @@ struct ProgressScreen: View {
                 Section("Dumbbell weight") { weightChart }
             }
             .navigationTitle("Progress")
+            .sheet(item: $heatDay) { day in
+                NavigationStack {
+                    List(log.records(on: day.date)) { r in
+                        VStack(alignment: .leading) {
+                            Text(r.title)
+                            Text("\(r.start.formatted(date: .omitted, time: .shortened)) · \(r.duration.clockString)")
+                                .font(.caption).foregroundStyle(Theme.muted)
+                        }
+                    }
+                    .overlay { if log.records(on: day.date).isEmpty { Text("Nothing logged.").foregroundStyle(Theme.muted) } }
+                    .navigationTitle(day.date.formatted(date: .abbreviated, time: .omitted))
+                    .navigationBarTitleDisplayMode(.inline)
+                }
+                .presentationDetents([.medium])
+                .preferredColorScheme(.dark)
+            }
         }
     }
 
@@ -146,6 +204,62 @@ struct ProgressScreen: View {
             .foregroundStyle(Theme.rest)
             .chartYAxisLabel("kg")
             .frame(height: 180)
+        }
+    }
+}
+
+/// 53 weeks of small squares, a column per week, Monday at the top; a month name under the first
+/// week of each month.
+struct YearHeatmap: View {
+    let weeks: [[Insights.HeatDay]]
+    let tap: (Insights.HeatDay) -> Void
+
+    var body: some View {
+        GeometryReader { geo in
+            let gap: CGFloat = 1.5
+            let size = (geo.size.width - gap * CGFloat(weeks.count - 1)) / CGFloat(weeks.count)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: gap) {
+                    ForEach(weeks.indices, id: \.self) { w in
+                        VStack(spacing: gap) {
+                            ForEach(weeks[w]) { day in
+                                RoundedRectangle(cornerRadius: 1.2).fill(color(day.level))
+                                    .frame(width: size, height: size)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture { if day.level != .future { tap(day) } }
+                            }
+                        }
+                    }
+                }
+                ZStack(alignment: .topLeading) {
+                    ForEach(weeks.indices, id: \.self) { w in
+                        if let label = monthLabel(w) {
+                            Text(label).font(.system(size: 9)).foregroundStyle(Theme.muted)
+                                .offset(x: CGFloat(w) * (size + gap))
+                        }
+                    }
+                }
+            }
+        }
+        .frame(height: 7 * 6.5 + 18)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(Insights.workoutsInYearGrid(weeks)) workouts in the last 12 months")
+    }
+
+    private func monthLabel(_ w: Int) -> String? {
+        let cal = Calendar.current
+        let first = weeks[w][0].date
+        guard w == 0 || cal.component(.month, from: first) != cal.component(.month, from: weeks[w - 1][0].date),
+              w < weeks.count - 2 else { return nil }
+        return first.formatted(.dateTime.month(.abbreviated))
+    }
+
+    private func color(_ level: Insights.HeatDay.Level) -> Color {
+        switch level {
+        case .workout: return Theme.work
+        case .walk: return Theme.work.opacity(0.45)
+        case .none: return Theme.track
+        case .future: return .clear
         }
     }
 }

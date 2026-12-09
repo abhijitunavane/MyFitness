@@ -45,6 +45,7 @@ final class WorkoutManager: NSObject, ObservableObject {
     private var session: HKWorkoutSession?
     private var builder: HKLiveWorkoutBuilder?
     private var recorder = SegmentRecorder()
+    private var heartRates = HeartRateTrack()
     private var snapshot: WorkoutSnapshot?
     /// The phone's ID for this workout, kept after the phone closes the player (snapshot nil).
     private var workoutID = WorkoutSnapshot.unidentified
@@ -117,7 +118,7 @@ final class WorkoutManager: NSObject, ObservableObject {
 
         switch idle.update(isPlaying: snapshot.isPlaying, at: now) {
         case .ask:
-            WKInterfaceDevice.current().play(.notification)
+            if CueSettings.shared.haptics { WKInterfaceDevice.current().play(.notification) }
         case .end:
             log.info("No answer to Still working out, ending workout")
             endFromWatch()
@@ -142,6 +143,7 @@ final class WorkoutManager: NSObject, ObservableObject {
     /// "End and save", or no answer: closes the video or timer too, then saves.
     func endFromWatch() {
         isAskingStillWorkingOut = false
+        if activity == .video { endResender.endedOnWatch(workoutID) }
         if let activity, activity != .walk(brisk: true), activity != .walk(brisk: false) { onEndRequested?(activity) }
         end()
     }
@@ -172,6 +174,7 @@ final class WorkoutManager: NSObject, ObservableObject {
             self.session = session
             self.builder = builder
             recorder = SegmentRecorder()
+            heartRates = HeartRateTrack()
             cues = CueTracker(maxStep: 2.5)
             finishEnder = FinishedWorkoutEnder(grace: 5)
             idle = IdleCheck()
@@ -247,6 +250,10 @@ final class WorkoutManager: NSObject, ObservableObject {
                             segments: recorder.completed, kind: activity == .timer ? .timer : .video)
         }
         if let workout { record.duration = workout.duration }      // without the paused time
+        if record.kind != .walk {
+            let results = heartRates.results(for: recorder.completed)
+            if !results.isEmpty { record.exercises = results }
+        }
         let bpm = HKUnit.count().unitDivided(by: .minute())
         record.averageHeartRate = builder.statistics(for: HKQuantityType(.heartRate))?.averageQuantity()?.doubleValue(for: bpm)
         record.activeEnergy = builder.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie())
@@ -299,6 +306,7 @@ final class WorkoutManager: NSObject, ObservableObject {
     // MARK: Live numbers
 
     private func received(heartRate: Double?, activeEnergy: Double?) {
+        if let heartRate, !isEnding { heartRates.add(heartRate, at: Date()) }
         let new = LiveMetrics(heartRate: heartRate ?? metrics?.heartRate,
                               activeEnergy: activeEnergy ?? metrics?.activeEnergy ?? 0,
                               sentAt: Date())

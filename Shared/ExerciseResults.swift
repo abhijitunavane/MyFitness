@@ -1,0 +1,91 @@
+import Foundation
+
+/// One exercise of a finished workout: heart rate from the watch, dumbbell weight from the phone's
+/// summary. Kept on `WorkoutRecord.exercises`, merged by exercise number.
+struct ExerciseResult: Codable, Hashable {
+    var name: String
+    var exerciseNumber: Int
+    var averageHeartRate: Double?
+    var peakHeartRate: Double?
+    var kg: Double?
+
+    init(name: String, exerciseNumber: Int, averageHeartRate: Double? = nil, peakHeartRate: Double? = nil,
+         kg: Double? = nil) {
+        self.name = name
+        self.exerciseNumber = exerciseNumber
+        self.averageHeartRate = averageHeartRate
+        self.peakHeartRate = peakHeartRate
+        self.kg = kg
+    }
+
+    /// `other`'s values win where it has them.
+    func merging(_ other: ExerciseResult) -> ExerciseResult {
+        var r = self
+        r.averageHeartRate = other.averageHeartRate ?? averageHeartRate
+        r.peakHeartRate = other.peakHeartRate ?? peakHeartRate
+        r.kg = other.kg ?? kg
+        return r
+    }
+
+    /// Both lists by exercise number, in exercise order; nil when neither has any.
+    static func merge(_ a: [ExerciseResult]?, _ b: [ExerciseResult]?) -> [ExerciseResult]? {
+        guard a != nil || b != nil else { return nil }
+        var byNumber: [Int: ExerciseResult] = [:]
+        for r in a ?? [] { byNumber[r.exerciseNumber] = r }
+        for r in b ?? [] { byNumber[r.exerciseNumber] = byNumber[r.exerciseNumber].map { $0.merging(r) } ?? r }
+        return byNumber.values.sorted { $0.exerciseNumber < $1.exerciseNumber }
+    }
+}
+
+/// The heart rate readings of a workout, turned into each exercise's average and peak.
+struct HeartRateTrack {
+    /// Heart rate lags the effort: readings this long after an exercise ends still count for it.
+    static let lag: TimeInterval = 5
+    private(set) var samples: [(date: Date, bpm: Double)] = []
+
+    mutating func add(_ bpm: Double, at date: Date) { samples.append((date, bpm)) }
+
+    func results(for segments: [RecordedSegment]) -> [ExerciseResult] {
+        var names: [Int: String] = [:]
+        var readings: [Int: [Double]] = [:]
+        for s in segments {
+            names[s.exerciseNumber] = s.name
+            let end = s.end.addingTimeInterval(Self.lag)
+            readings[s.exerciseNumber, default: []] += samples.filter { $0.date >= s.start && $0.date <= end }.map(\.bpm)
+        }
+        return readings.compactMap { n, bpms -> ExerciseResult? in
+            guard let peak = bpms.max() else { return nil }
+            let avg = (bpms.reduce(0, +) / Double(bpms.count)).rounded()
+            return ExerciseResult(name: names[n] ?? "", exerciseNumber: n, averageHeartRate: avg, peakHeartRate: peak.rounded())
+        }
+        .sorted { $0.exerciseNumber < $1.exerciseNumber }
+    }
+}
+
+extension WorkoutRecord {
+    /// The exercises with the highest peak heart rate.
+    func hardestMoves(limit: Int = 3) -> [ExerciseResult] {
+        (exercises ?? []).filter { $0.peakHeartRate != nil }
+            .sorted { ($0.peakHeartRate ?? 0, $0.averageHeartRate ?? 0) > ($1.peakHeartRate ?? 0, $1.averageHeartRate ?? 0) }
+            .prefix(limit).map { $0 }
+    }
+}
+
+/// Per-exercise dumbbell weights for the summary.
+enum ExerciseWeights {
+    /// The workout's exercises (not the cool-down), each at last time's weight, else `fallback`.
+    /// 0 kg means the exercise is done without dumbbells.
+    static func initial(_ timeline: WorkoutTimeline, last: [Int: Double], fallback: Double) -> [ExerciseResult] {
+        var seen = Set<Int>()
+        return timeline.segments.filter { $0.kind == .work && $0.block != "Cool-down" }.compactMap { s in
+            guard seen.insert(s.exerciseNumber).inserted else { return nil }
+            return ExerciseResult(name: s.name, exerciseNumber: s.exerciseNumber, kg: last[s.exerciseNumber] ?? fallback)
+        }
+    }
+
+    /// The weight used for the most exercises (the heavier on a tie); nil with no dumbbells at all.
+    static func mostUsed(_ list: [ExerciseResult]) -> Double? {
+        let counts = Dictionary(grouping: list.compactMap(\.kg).filter { $0 > 0 }, by: { $0 }).mapValues(\.count)
+        return counts.max { ($0.value, $0.key) < ($1.value, $1.key) }?.key
+    }
+}

@@ -119,6 +119,18 @@ struct Program {
         }
     }
 
+    /// The heaviest the phase suggests (the top of "2–4 kg").
+    func phaseTopKg(on date: Date) -> Double {
+        switch phase(on: date) {
+        case .month1: return 4
+        case .months2to3: return 5
+        case .months4to6: return 8
+        }
+    }
+
+    /// A personal record: heavier than this phase of the plan suggests.
+    func isAbovePhase(_ kg: Double, on date: Date) -> Bool { kg > phaseTopKg(on: date) }
+
     /// The phase's usual weight, a kilo less in a lighter week.
     func suggestedKg(on date: Date) -> Double {
         phase(on: date).normalKg - (isLighterWeek(on: date) ? 1 : 0)

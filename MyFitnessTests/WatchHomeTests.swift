@@ -60,6 +60,14 @@ struct WatchTodayTests {
         #expect(WatchToday(program: program, workouts: try workouts(), on: date(12, 15)).lighterWeek == nil)  // week 3
     }
 
+    @Test func backToIsNextMondaysWeightEvenInANewPhase() throws {
+        // Started Mon 1 Feb 2027: week 4 is 22-28 Feb, and Mon 1 Mar is already months 2-3 (5 kg).
+        let feb = Program(start: cal.date(from: DateComponents(year: 2027, month: 2, day: 1))!, calendar: cal)
+        let tuesday = cal.date(from: DateComponents(year: 2027, month: 2, day: 23, hour: 9))!
+        let today = WatchToday(program: feb, workouts: try workouts(), on: tuesday)
+        #expect(today.lighterWeek?.backTo == "Back to 5 kg on Monday.")
+    }
+
     @Test func aWalkDayStartsABriskWalk() throws {
         let today = WatchToday(program: program, workouts: try workouts(), on: date(12, 12))  // Sat
         #expect(today.start == .walk(brisk: true))

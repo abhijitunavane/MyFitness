@@ -138,8 +138,10 @@ struct WatchToday: Equatable {
                 detail = program.workoutDetail(t, on: date)
                 start = .video(id)
                 if t.usesDumbbells, program.isLighterWeek(on: date) {
-                    let kg = program.suggestedKg(on: date)
-                    lighterWeek = LighterWeek(kg: kg, usualKg: kg + 1)
+                    // The Monday after this program week (never a lighter week), maybe a new phase.
+                    let weekStart = program.calendar.date(byAdding: .day, value: program.week(on: date) * 7,
+                                                          to: program.calendar.startOfDay(for: program.start)) ?? date
+                    lighterWeek = LighterWeek(kg: program.suggestedKg(on: date), usualKg: program.suggestedKg(on: weekStart))
                 }
                 return
             }

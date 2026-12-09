@@ -30,6 +30,16 @@ struct SummaryView: View {
                 if let n = record.exercisesDone, let total = record.exerciseCount {
                     Text("\(n) of \(total) exercises").font(.system(size: 13)).foregroundStyle(Theme.muted)
                 }
+                if let hardest = record.hardestMoves(limit: 1).first {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Hardest move").font(.system(size: 12)).foregroundStyle(Theme.muted)
+                        Text(hardest.name).font(.system(size: 15, weight: .bold)).lineLimit(2)
+                        Text("\(Int(hardest.peakHeartRate ?? 0)) peak · \(Int(hardest.averageHeartRate ?? 0)) avg")
+                            .font(.system(size: 13)).foregroundStyle(Theme.heart).monospacedDigit()
+                    }
+                    .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+                }
                 if usesDumbbells {
                     Text("Dumbbells").font(.system(size: 13)).foregroundStyle(Theme.muted)
                     Text(DumbbellWeight.text(DumbbellWeight.clamped(kg)))

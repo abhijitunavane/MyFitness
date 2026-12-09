@@ -130,16 +130,20 @@ struct EndedWorkouts {
     func contains(_ id: UUID) -> Bool { id != WorkoutSnapshot.unidentified && ids.contains(id) }
 }
 
-/// The watch ended a finished video workout but the phone's player is still open (the End didn't
-/// reach it): ask again every few seconds while the phone keeps sending that workout at its end.
+/// The watch ended a video workout (at its end, or with End and save) but the phone's player is
+/// still open (the End didn't reach it): ask again every few seconds while the phone keeps sending it.
 struct EndResender {
     let interval: TimeInterval
     private var lastAsked: Date?
+    /// Workouts the watch ended on purpose mid-video ("End and save", or no answer).
+    private var endedHere: Set<UUID> = []
 
     init(interval: TimeInterval) { self.interval = interval }
 
+    mutating func endedOnWatch(_ id: UUID) { endedHere.insert(id) }
+
     mutating func shouldAsk(workoutID: UUID, ended: EndedWorkouts, finished: Bool, at now: Date) -> Bool {
-        guard finished, ended.contains(workoutID) else { return false }
+        guard finished || endedHere.contains(workoutID), ended.contains(workoutID) else { return false }
         if let lastAsked, now.timeIntervalSince(lastAsked) < interval { return false }
         lastAsked = now
         return true
