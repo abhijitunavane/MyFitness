@@ -13,10 +13,18 @@ highlight those points, make it shareable on various platforms."*
 - **Recommendation:** build the map on one data layer, a fixed list of 15 muscle groups. Draw it
   first as **2D front and back views in SwiftUI**, using MIT-licensed SVG paths. A flip turns the
   body round ("2.5D"). It works on the iPhone, the watch and the share card from day one. A **real 3D
-  body** (RealityKit, a low-poly model made from BodyParts3D, CC BY 4.0) follows as its own phase,
-  after a 2-day spike. It uses the same 15 muscle IDs, so nothing in the data or tests changes.
-- **Do first:** start saving *which* exercises were done in each workout. Today `WorkoutRecord` keeps
-  only a count. Every week without that data is a week the map can't show.
+  body** (RealityKit, built on a MakeHuman body, CC0, with the muscle groups as regions of its skin)
+  follows as its own phase, after a 2-day spike. It uses the same 15 muscle IDs, so nothing in the
+  data or tests changes.
+- **Your own shape (section 3.5):** the body is drawn at the owner's build, from BMI and, when
+  logged, waist. So the muscles light up on a body that looks like his. It is honest: no
+  exaggeration, and private by default.
+- **Before → now (section 3.6):** the body morphs from its shape at the program start (or any chosen
+  date) to today's, with the training since then lighting up. It can be watched in the app, shown as
+  a "then" outline behind today's body, and shared as a short video if the owner chooses.
+- **Do first:** start saving *how long* each exercise was actually done. `WorkoutRecord.exercises`
+  (`ExerciseResult`, added for heart rate and dumbbell weight per exercise) now lists the exercises,
+  but not their seconds. Every week without that data is a week the map can only estimate.
 - **MVP:**
   - Save the exercises actually done.
   - The muscle table for all 93 built-in exercise names, with its resolver.
@@ -287,34 +295,35 @@ All in a new `MyFitnessTests/MuscleMapTests.swift`, written before the code:
 
 ### 2.1 Prerequisite: save the exercises actually done
 
-`WorkoutRecord` (`Shared/WorkoutLog.swift`) has `exercisesDone: Int?` and `exerciseCount: Int?`,
-but not *which* ones. `SegmentRecorder` (`Shared/WorkoutRecording.swift`) already knows them as
-`[RecordedSegment]`: name, number, start and end, rests excluded, skips and pauses ending a piece,
-pieces under 3 s dropped. It uses them only for Health segments and the count.
+*Updated 9 Dec 2026: the per-exercise array has landed (commit `97608c8`).*
 
-Add to `WorkoutRecord`:
+`WorkoutRecord` (`Shared/WorkoutLog.swift`) now has `exercises: [ExerciseResult]?`
+(`Shared/ExerciseResults.swift`). Each entry has `name`, `exerciseNumber`, `averageHeartRate`,
+`peakHeartRate` and `kg`, merged by exercise number. That's the **one** array; the muscle map adds
+to it rather than making another. What it lacks is *how long* each exercise was done:
+
+- The heart rate results come from `[RecordedSegment]`, the exercises actually done.
+- The kg list (`initial(_:last:fallback:)`) starts with *every* exercise of the workout.
+
+So a list entry alone doesn't prove the exercise was done.
+
+`SegmentRecorder` (`Shared/WorkoutRecording.swift`) already knows the seconds: name, number, start
+and end, rests excluded, skips and pauses ending a piece, pieces under 3 s dropped.
+
+Add two optional fields to `ExerciseResult`:
 
 ```swift
-struct ExerciseDone: Codable, Hashable {
-    let name: String          // as shown, e.g. "Split Squat R"
-    let exerciseNumber: Int
-    let seconds: TimeInterval // pieces of one exercise added up
-    let plannedSeconds: TimeInterval
-}
-var exercises: [ExerciseDone]?   // nil for old records and walks
+var seconds: TimeInterval?        // pieces of one exercise added up; nil = not recorded
+var plannedSeconds: TimeInterval?
 ```
 
-- **Skips count as not done.** An exercise appears only if `seconds ≥ plannedSeconds / 2`, the same
-  rule as `exercisesDone(_:)`, so the count and the list always agree (a test pins this).
+- **Skips count as not done.** The map counts an entry only if
+  `seconds ≥ plannedSeconds / 2`, the same rule as `exercisesDone(_:)`, so the count and the map
+  always agree (a test pins this). An entry with `seconds == nil` (kg only) counts for nothing.
 - **Partial work is weighted by time**, not counted as a full set: volume uses `seconds`.
-- `merging` takes `other.exercises ?? exercises`. It's sent over WatchConnectivity with the rest of
-  the record, so watch-only timer workouts count too.
-- **Coordination:** IMPROVEMENTS 2.5 (heart rate per exercise) and 3.1 (dumbbell weight per exercise)
-  are being built in parallel. Both need a per-exercise array on the record. There must be **one**
-  array. Whichever lands first defines `ExerciseDone`, and the others add optional fields to it
-  (`avgHeartRate`, `peakHeartRate`, `kg`). Before starting Phase 0, check `WorkoutLog.swift` on
-  `main` for a per-exercise array that already exists.
-- **Old records** (no `exercises`): if the video has a timeline, *estimate* by taking its work
+- `ExerciseResult.merging` takes `other.seconds ?? seconds`. The array already travels over
+  WatchConnectivity with the record, so watch-only timer workouts count too.
+- **Old records** (no `seconds`): if the video has a timeline, *estimate* by taking its work
   segments minus "always skip", scaled by `exercisesDone / exerciseCount`. Mark the week as
   "estimated" in small print. Records without a timeline are left out.
 
@@ -437,17 +446,40 @@ muscle is trained, which is not") on their own.
   redistributing the raw model. **The repo is public**, so a paid model would leak. Rule them out
   unless the asset is kept out of git, which would break "clone and build".
 
-**Pick for the 3D phase:** start from Z-Anatomy's muscle layer if share-alike is acceptable (it is
-for a personal app in a public repo). Otherwise go to BodyParts3D directly.
+- **MakeHuman** (open-source body maker).
+  - **Licence:** the program is AGPL, but models exported from an official, unmodified MakeHuman are
+    **CC0** (no conditions). Since 2020 its base mesh and shape targets are CC0 graphics assets too.
+    Assets downloaded from its user-contributed repositories are excluded; some are CC BY.
+  - **Fit for us:** a whole, smooth, skinned human body, not an atlas of muscles under the skin.
+    Its sliders (weight, muscle, proportions, sex) give **the same mesh at different builds**. That's
+    exactly what a body shaped by BMI needs (section 3.5).
 
-- **Merge** into the 15 groups, named exactly as the `MuscleID`s, with a `body` shell for the rest.
+**Pick for the 3D phase: MakeHuman (CC0), with the muscle groups as regions of its skin.** This
+changes the first draft's pick (an atlas of muscles from Z-Anatomy or BodyParts3D) because of the BMI
+shape in section 3.5. An écorché (a figure without skin) can't sensibly look heavier or lighter. A
+skinned body can, and it's what the share card should show anyway: *your* body with the trained
+muscles lit, like the 2D map.
+
+- **Export** one MakeHuman body at a neutral build. Export the same body at the extreme builds (lean,
+  heavy, plus a belly-heavy variant) and add them to it as **shape keys** (blend shapes). Same
+  topology, so this is a straight copy in Blender.
+- **Paint the 15 muscle regions** on the skin as separate material slots, named exactly as the
+  `MuscleID`s, plus `body` for the rest. Use Z-Anatomy or BodyParts3D only as a **reference** for
+  where each muscle sits; nothing of theirs is shipped, so no share-alike applies. Add a light
+  sculpted muscle definition through a normal map.
+- **Keep it one mesh** with 16 material slots, so one set of blend shapes moves every region
+  together and the muscles never slide off the body.
 - **Decimate** to ≤ 60k triangles.
 - **Style it** as smooth, slightly stylised forms with a dark matte base, so it looks like the app
   (lime glow on charcoal) and not like a medical scan.
 - **Export** USDZ through Blender's USD exporter, then Reality Converter.
 
+**Fallback** if the owner prefers the anatomical "muscles under the skin" look and gives up the BMI
+shape in 3D: Z-Anatomy's muscle layer (BY-SA), or BodyParts3D directly, merged into the 15 groups.
+
 Keep the `.blend` source and a `scripts/` note on the steps in the repo.
-`Settings → Acknowledgements` carries the CC credit lines (and the MIT notice for the 2D art).
+`Settings → Acknowledgements` carries the credit lines (CC0 needs none, but naming MakeHuman is
+polite) and the MIT notice for the 2D art.
 
 ### 3.3 Recommendation
 
@@ -478,6 +510,100 @@ Keep the `.blend` source and a `scripts/` note on the steps in the repo.
 - Labels in Space Grotesk, numbers in Inter, as elsewhere.
 - Male and female body variants: a setting, defaulting to the owner's.
 
+### 3.5 A body that looks like yours (shape from BMI)
+
+The owner asked for the model to look like his actual BMI, so the muscles that light up sit on a
+body like his own. The app already knows enough:
+
+- `BodyLog` holds the latest weight and height, and the waist when logged.
+- `BMI.value(weightKg:heightCm:)` gives the BMI.
+- Weight and waist entries have dates, so the shape on any past date is known too (section 3.6).
+
+**From numbers to a shape.** `BodyShape` is a pure function of the measurements, in
+`Shared/BodyShape.swift`. It's unit-tested like `BMI.swift`.
+
+```swift
+struct BodyShape: Equatable {
+    var build: Double   // 0 = lean … 1 = heavy; from BMI
+    var belly: Double   // 0 … 1; from waist ÷ height when logged, else follows build
+}
+static func shape(bmi: Double, waistCm: Double?, heightCm: Double) -> BodyShape
+```
+
+- **build:** BMI 17 → 0, and BMI 40 → 1, eased so the middle range (20–30), where real changes
+  happen, gets the most visible change per BMI point. Clamped outside that range.
+- **belly:** waist-to-height ratio 0.40 → 0, and 0.65 → 1, when a waist entry exists within 30 days
+  of the weight used. This matters because BMI can't tell muscle from fat. A waist measurement makes
+  the belly honest. Otherwise belly = build.
+- **Reference shape:** BMI 22 with no waist logged is the art exactly as drawn (identity), so
+  the MVP art needs no change.
+- **Honesty rule:** the shape is a function of the measurements and nothing else. There's no
+  "motivational" exaggeration and no slimming flattery. A test pins that the same numbers always
+  give the same shape. The body never carries a category word such as "obese"; the Body screen's BMI
+  scale already gives the category, where context is shown.
+- An info line under the body says "Shape from your BMI 27.4 and waist (12 Dec). An estimate: BMI
+  can't tell muscle from fat."
+
+**2D: warp the same paths.** Every region (the outline and all 15 muscles) goes through one warp,
+so the muscles stay on the body at every build:
+
+- Each point is moved sideways from its region's own axis: the body's midline for the torso and legs,
+  each arm's own axis for the arms.
+- How far depends on height on the body, through a width profile:
+  - little at the neck and wrists;
+  - more at the chest, upper arms and thighs;
+  - most at the waist and belly, driven by `belly`.
+- The arms are then pushed outward by how much the torso widened at shoulder height, so they don't
+  overlap it.
+- Bezier control points warp with their points, so curves stay smooth.
+- The back view uses the same profile, so the front and back always match.
+
+The warp may look mechanical at the extremes. The fallback is three hand-drawn key builds (lean,
+reference, heavy) with **identical path structure**, blended linearly. A test enforces the same
+commands and point counts. That's more art work but a better look. Decide after seeing the warp in
+the design canvas.
+
+**3D: blend shapes.** The MakeHuman body (section 3.2) carries `lean`, `heavy` and `belly` shape
+keys. `build` and `belly` map to their weights through RealityKit's `BlendShapeWeightsComponent`
+(iOS 18, our target). A USD file with blend shapes loads as a `ModelEntity` with that component.
+
+- **Known snag:** a developer forum thread reports Blender exports with blank blend-shape names that
+  then don't update in RealityKit, while the same file worked in SceneKit.
+- The spike (Phase 3) checks this first. The fallback is SceneKit's `SCNMorpher` for the body view.
+
+**On the watch:** the 2D warp is just maths on the paths, so the watch shows the same shape. The
+shape travels with the map as two numbers.
+
+### 3.6 Before → now
+
+The body morphs from how it was to how it is, while the training in between lights up. It's the
+most motivating screen in the feature, and the most private.
+
+- **"Before":**
+  - The default is the **program start date** (Settings; Dec 2026).
+  - The owner can pick another date, or "4 weeks ago" / "3 months ago".
+  - The shape uses the weight entry nearest that date, within ±14 days, and the waist within ±30 days.
+  - With no entry close enough, the date picker says so and offers the earliest entry instead.
+- **"Now":** the latest entries.
+- **The transition (in the app):**
+  - About 3 s. The body morphs from the "before" shape to the "now" shape; in 2D the warp parameters
+    are interpolated, in 3D the blend-shape weights.
+  - Meanwhile the muscles fill in from grey with the volume trained between the two dates (the
+    period's `MuscleWeek` load, scaled per week so a long period isn't all lime).
+  - It ends with a short line: "Since 1 Dec: 38 workouts · 14 of 15 muscles trained", plus
+    "−4.2 kg · waist −5 cm" only if body numbers are switched on.
+- **Scrubbing:** a slider below the body runs through the months. Each logged weight is a keyframe, so
+  dragging plays the change back and forth, labelled with the date.
+- **Still version:** the "before" shape as a dashed outline behind today's filled body. That way the
+  change reads in a still image and on the watch, without the animation.
+- **Goal outline (optional):** if a weight goal is set on the Body screen, its shape can show as a
+  faint third outline. Off by default.
+- **Small changes stay small:** a 1-point BMI change is a small change in shape. That is the honest
+  picture, and the numbers line carries the story. A test checks that the transition's first frame
+  equals the "before" shape and its last frame the "now" shape, so nothing is amplified.
+- **Hidden when there's nothing to show:** this needs two weight entries at least 14 days apart.
+  Otherwise the card isn't shown.
+
 ---
 
 ## 4. Sharing
@@ -494,6 +620,12 @@ Keep the `.blend` source and a `scripts/` note on the steps in the repo.
   front/back pair sits beside the stats, so the card goes from "numbers" to "numbers + what I hit".
 - **Spin or flip video:** a 4–6 s loop of the body turning, muscles lighting up in order of volume,
   ending on the headline. In Phase 2 it's the 2D flip; in Phase 3 the 3D turntable.
+- **Before → now video (opt-in):** 6–8 s, 1080 × 1920.
+  1. The "before" body with its date.
+  2. The morph, with the muscles filling in.
+  3. An end card with the period's training.
+  4. Body numbers only if chosen.
+- **Before → now image (opt-in):** the "then" outline behind today's body.
 
 ### 4.2 Sizes
 
@@ -503,7 +635,7 @@ Keep the `.blend` source and a `scripts/` note on the steps in the repo.
 | Instagram feed | **1080 × 1350** (4:5) | Today's card size. |
 | WhatsApp chat, general | **1080 × 1080** (1:1) | Safe everywhere and previews uncropped. |
 | X (Twitter) | **1600 × 900** (16:9) | Bodies side by side with stats on the right. Portrait is cropped in the timeline preview. |
-| Video, all of the above | **MP4, H.264, 1080 × 1920 or 1080 × 1350, 30 fps, ≤ 6 s, ≤ 8 MB** | MP4 rather than GIF: all three take MP4, X turns GIFs into video anyway, and a GIF would be 5–10× bigger. |
+| Video, all of the above | **MP4, H.264, 1080 × 1920 or 1080 × 1350, 30 fps, ≤ 8 s, ≤ 8 MB** | MP4 rather than GIF: all three take MP4, X turns GIFs into video anyway, and a GIF would be 5–10× bigger. |
 
 - **Rendering:**
   - Each format is one SwiftUI layout rendered with `ImageRenderer`, as today. The share sheet's
@@ -519,8 +651,20 @@ Keep the `.blend` source and a `scripts/` note on the steps in the repo.
   - Off by default: body weight, BMI, waist and heart rate. Each is a toggle in the share composer,
     remembered per format.
   - Never shown: the name, the location or the exact time; the date only.
-- Our PNGs carry no location. `ImageRenderer` output has no EXIF. A test checks that the default
-  card's text contains no "kg" body weight, "BMI" or "bpm".
+- **The body's shape is a body number.** A body drawn at your BMI shows roughly what you weigh, even
+  with no number on it.
+  - Share cards therefore use the **reference body** (section 3.5) by default, whatever the
+    owner's BMI.
+  - "Use my shape" is a separate toggle in the share composer, off by default, with a one-line note:
+    "Shows your body shape from your weight."
+  - Before → now cards and videos can't be made without it, so they're opt-in as a whole. They still
+    keep the numbers line off unless chosen.
+  - The in-app map uses the owner's shape (it's their phone). A setting can turn that off too.
+- Our PNGs carry no location. `ImageRenderer` output has no EXIF.
+- **Tests:**
+  - The default card's text contains no "kg" body weight, "BMI" or "bpm".
+  - The default card's body is the reference shape for any BMI (render with BMI 35 and compare
+    against the reference render).
 - The dumbbell weight (a training number, not a body number) stays on by default, as on today's card.
 - A small "MyFitness" wordmark goes at the bottom (with an optional abhicodes.com line, off by
   default).
@@ -574,6 +718,7 @@ Keep the `.blend` source and a `scripts/` note on the steps in the repo.
 8. **Timeline editor: unmapped chip and muscle dots** next to each exercise row.
 9. **Settings → Muscle map:**
    - body (male or female);
+   - "Shape from my BMI" on or off (in the app);
    - "not a goal" muscles;
    - recovery speed;
    - show on watch;
@@ -581,6 +726,16 @@ Keep the `.blend` source and a `scripts/` note on the steps in the repo.
 10. **Watch: muscle map page** (front and back side by side) and the **Smart Stack widget**.
 11. **Phase 3: 3D viewer** (drag to spin, tap a muscle, auto-rotate on open) and its share turntable
     frames.
+12. **The body at three builds** (lean, reference, heavy; and heavy with a belly), front and back, so
+    the owner can judge the warp before it's built. Include the info line ("Shape from your BMI …").
+13. **Before → now screen:**
+    - the before and now dates with a date picker;
+    - the morph's start, middle and end frames;
+    - the month slider;
+    - the still version (the "then" outline behind today's body), with the goal outline shown on;
+    - the numbers line on and off.
+14. **Share composer with "Use my shape"** and its note; the before → now share card and the
+    video's key frames.
 
 ---
 
@@ -590,15 +745,16 @@ Sizes: S ≈ a day, M ≈ 2–4 days, L ≈ a week+, XL ≈ 2 weeks+ (evenings, 
 
 ### Phase 0: capture the data (S, do now)
 
-- Add `ExerciseDone` / `WorkoutRecord.exercises`, filled from `SegmentRecorder` on whichever device
-  recorded it, carried over WatchConnectivity, merged, and exported in the CSV as an extra column of
-  `name:seconds` pairs.
+- Add `seconds` and `plannedSeconds` to `ExerciseResult`, filled from `SegmentRecorder` on whichever
+  device recorded it. They're carried and merged with the existing array, and exported in the CSV as
+  an extra column of `name:seconds` pairs.
 - **Tests first:**
-  - Codable round-trip; old JSON without the field still decodes.
-  - `merging` keeps a known list over nil.
-  - The list agrees with `exercisesDone(_:)`: a skipped exercise is absent, and two pieces of one
-    exercise sum.
-- **Risk:** a clash with 2.5 / 3.1 doing the same. Agree on one array first (section 2.1).
+  - Codable round-trip; old JSON without the fields still decodes.
+  - `merging` keeps known seconds over nil.
+  - The done entries agree with `exercisesDone(_:)`: a skipped exercise has no seconds or too few,
+    and two pieces of one exercise sum.
+- **Risk:** the 2.5 / 3.1 code is fresh. Read `ExerciseResults.swift` and its tests first, and
+  change it only by adding fields.
 
 ### Phase 1: MVP (L)
 
@@ -643,19 +799,55 @@ Sizes: S ≈ a day, M ≈ 2–4 days, L ≈ a week+, XL ≈ 2 weeks+ (evenings, 
   - Recovery can feel made up; keep the wording humble.
   - Gemini mis-tags; mitigated by the "guessed" badge and one-tap correction.
 
+### Phase 2b: your shape, and before → now (M–L)
+
+- `BodyShape` from BMI and waist (section 3.5). The 2D warp of every region, with the info line and
+  the setting. Design screen 12 first and decide warp versus hand-drawn key builds there.
+- The before → now screen: the date picker, the morph, the month slider, the still "then" outline and
+  the optional goal outline.
+- Share: "Use my shape" (off by default), the before → now image, and the 6–8 s video (reusing
+  Phase 2's video writer).
+- The watch shows the owner's shape (two numbers sent with the map) and the "then" outline.
+- **Tests first:**
+  - `BodyShape`: BMI 17 → 0, BMI 40 → 1, clamps outside, monotonic, BMI 22 with no waist = reference.
+    A waist within 30 days overrides belly; an older one is ignored.
+  - The warp: identity at the reference shape. All points stay inside the canvas at both extremes. A
+    muscle's centre stays inside the outline at every build (sampled).
+  - Before/now picking: the nearest weight within ±14 days; none → nil; the earliest-entry offer.
+  - The transition: frame 0 = before, last frame = now, nothing outside that range in between.
+  - Privacy: the default share body is the reference shape for any BMI. Before → now can't be shared
+    without "Use my shape".
+  - Hidden with fewer than two weights 14 days apart.
+- **Risks:**
+  - **Body image.** A body that grows heavier on screen can sting. Keep the tone neutral (no
+    category words on the body, no red), make the shape a switch, and never push it into a
+    notification.
+  - BMI misreads a muscular build as heavy. The waist entry and the info line soften this. Say so
+    plainly rather than hide it.
+  - The mechanical look of the warp at the extremes (fallback: key builds).
+
 ### Phase 3: 3D (spike S, then L–XL)
 
-- **Spike (2 days, a throwaway branch):** the Blender pipeline from section 3.2 to a 15-group USDZ.
-  `RealityView` shows it with per-group colours. An offscreen 72-frame turntable is captured.
-  **Go/no-go** on: looks, ≤ 60k triangles, ≥ 60 fps on the owner's iPhone, the export working.
+- **Spike (2 days, a throwaway branch):**
+  - The Blender pipeline from section 3.2 gives a MakeHuman body with 15 muscle regions and the
+    `lean`, `heavy` and `belly` shape keys, as one USDZ.
+  - `RealityView` shows it with per-region colours, and its blend shapes respond through
+    `BlendShapeWeightsComponent`. A morph from before to now plays.
+  - An offscreen 72-frame turntable is captured.
+  - **Go/no-go** on: looks; ≤ 60k triangles; ≥ 60 fps on the owner's iPhone; the blend-shape names
+    surviving export (else `SCNMorpher`); the export working.
 - **Build:**
   - `MuscleMap3DView` (drag to spin, tap to pick by entity name → `MuscleID`, auto-turn to the
     most-trained side), emissive glow, a 2D/3D toggle in the map screen.
-  - Turntable MP4 share video.
-  - Acknowledgements for CC BY / BY-SA.
+  - Turntable MP4 share video, and the before → now video in 3D (morph while turning).
+  - `BodyShape` drives the blend-shape weights: the same numbers as the 2D warp.
+  - Acknowledgements (MakeHuman, and the MIT 2D art).
   - The watch keeps 2D.
 - **Tests first:**
-  - Every `MuscleID` has exactly one entity of that name in the bundled USDZ (load it in a test).
+  - Every `MuscleID` has exactly one material region of that name in the bundled USDZ (load it in a
+    test).
+  - The USDZ has the `lean`, `heavy` and `belly` blend shapes.
+  - `BodyShape` → blend-shape weights: reference = all 0; the extremes = 1.
   - The shade → material mapping.
   - Turntable frame count and size.
 - **Risks:**
@@ -699,4 +891,6 @@ Sizes: S ≈ a day, M ≈ 2–4 days, L ≈ a week+, XL ≈ 2 weeks+ (evenings, 
 - [openGym README](https://raw.githubusercontent.com/DuarteSantos8/openGym/main/README.md) · [openGym v1.2.6 release (recovery view)](https://newreleases.io/project/github/DuarteSantos8/openGym/release/v1.2.6)
 - [Fitbod: muscle recovery help](https://help.fitbod.me/hc/en-us/articles/360006269014-Muscle-Recovery) · [Fitbod blog: muscle recovery](https://fitbod.me/blog/muscle-recovery/)
 - [Strava: muscle map for strength activities](https://support.strava.com/hc/en-us/articles/15401529-muscle-map-for-strength-activities)
+- [MakeHuman: licence (exports CC0)](https://static.makehumancommunity.org/about/license.html) · [MakeHuman FAQ: 2020 licence change](https://static.makehumancommunity.org/oldsite/faq/what_changed_regarding_the_license_in_2020.html)
+- [RealityKit BlendShapeWeightsComponent (iOS 18)](https://developer.apple.com/documentation/realitykit/blendshapeweightscomponent.md) · [Apple forums: USDZ blend shapes workflow](https://developer.apple.com/forums/thread/766484)
 - [WWDC25 session 288: SceneKit to RealityKit](https://developer.apple.com/videos/play/wwdc2025/288/) · [Apple forums: SceneKit deprecation](https://developer.apple.com/forums/thread/795520)
