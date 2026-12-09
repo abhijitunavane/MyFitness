@@ -40,7 +40,16 @@ struct HomeView: View {
             Text(today.heading).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.work)
             Text(today.title).font(.system(size: roomy ? 18 : 16, weight: .bold)).lineLimit(roomy ? 2 : 1)
                 .minimumScaleFactor(0.8)
-            if let detail = today.detail {
+            if let lighter = today.lighterWeek {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Lighter week").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.rest)
+                    Text(lighter.title).font(.system(size: 13)).monospacedDigit()
+                    if roomy { Text(lighter.backTo).font(.system(size: 11)).foregroundStyle(Theme.muted) }
+                }
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.rest.opacity(0.18), in: RoundedRectangle(cornerRadius: 12))
+            } else if let detail = today.detail {
                 Text(detail).font(.system(size: 13)).foregroundStyle(Theme.muted).monospacedDigit()
             }
             Spacer(minLength: 0)

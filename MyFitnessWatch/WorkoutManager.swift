@@ -32,8 +32,12 @@ final class WorkoutManager: NSObject, ObservableObject {
     var onMetrics: ((LiveMetrics) -> Void)?
     /// Called with the saved workout's numbers, for the phone's workout log.
     var onRecord: ((WorkoutRecord) -> Void)?
-    /// Asks the phone to close its player (which saves its side) once the video has ended.
-    var onFinished: (() -> Void)?
+    /// Asks whoever drives the workout to close it: the phone's player (which saves its side) for a
+    /// video, the watch's own timer for a timer workout.
+    var onEndRequested: ((Activity) -> Void)?
+    /// Paused 10 minutes: the watch asks "Still working out?".
+    @Published private(set) var isAskingStillWorkingOut = false
+    private var idle = IdleCheck()
     private var finishEnder = FinishedWorkoutEnder(grace: 5)
     private var endResender = EndResender(interval: 5)
 
@@ -73,7 +77,7 @@ final class WorkoutManager: NSObject, ObservableObject {
         if snapshot == nil, isRunning { end() }
         if let snapshot, !isRunning, activity == .video,
            endResender.shouldAsk(workoutID: snapshot.workoutID, ended: ended, finished: isAtEnd(snapshot), at: Date()) {
-            onFinished?()
+            onEndRequested?(.video)
         }
         update(now: Date())
     }
@@ -106,16 +110,40 @@ final class WorkoutManager: NSObject, ObservableObject {
         // The video reached its end: finish without waiting for End (after the "done" cue).
         if finishEnder.shouldEnd(finished: position?.phase == .finished, at: now) {
             log.info("Video finished, ending workout")
-            if activity == .video { onFinished?() }
+            if activity == .video { onEndRequested?(.video) }
             end()
             return
         }
+
+        switch idle.update(isPlaying: snapshot.isPlaying, at: now) {
+        case .ask:
+            WKInterfaceDevice.current().play(.notification)
+        case .end:
+            log.info("No answer to Still working out, ending workout")
+            endFromWatch()
+            return
+        case .none: break
+        }
+        if isAskingStillWorkingOut != idle.isAsking { isAskingStillWorkingOut = idle.isAsking }
 
         switch (snapshot.isPlaying, session.state) {
         case (false, .running): session.pause()
         case (true, .paused): session.resume()
         default: break
         }
+    }
+
+    /// "Keep going": ask again after another 10 minutes paused.
+    func keepGoing() {
+        idle.keepGoing(at: Date())
+        isAskingStillWorkingOut = false
+    }
+
+    /// "End and save", or no answer: closes the video or timer too, then saves.
+    func endFromWatch() {
+        isAskingStillWorkingOut = false
+        if let activity, activity != .walk(brisk: true), activity != .walk(brisk: false) { onEndRequested?(activity) }
+        end()
     }
 
     // MARK: Session lifecycle
@@ -146,6 +174,8 @@ final class WorkoutManager: NSObject, ObservableObject {
             recorder = SegmentRecorder()
             cues = CueTracker(maxStep: 2.5)
             finishEnder = FinishedWorkoutEnder(grace: 5)
+            idle = IdleCheck()
+            isAskingStillWorkingOut = false
             metrics = nil
             summary = nil
             if case .walk = activity {
@@ -172,6 +202,7 @@ final class WorkoutManager: NSObject, ObservableObject {
     func end() {
         guard let session, let builder, !isEnding else { return }
         isEnding = true
+        isAskingStillWorkingOut = false
         ticker?.cancel()
         ticker = nil
         let now = Date()

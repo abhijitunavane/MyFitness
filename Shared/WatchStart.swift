@@ -115,6 +115,15 @@ struct WatchToday: Equatable {
     /// "3 kg · 35 min" for a workout with dumbbells, "28 min" without one, nil on a rest day.
     let detail: String?
     let start: Start
+    /// Set in a planned lighter week (every 4th) on a day with dumbbells.
+    var lighterWeek: LighterWeek? = nil
+
+    struct LighterWeek: Equatable {
+        let kg: Double
+        let usualKg: Double
+        var title: String { "Dumbbells \(DumbbellWeight.text(kg)), a kilo under usual" }
+        var backTo: String { "Back to \(DumbbellWeight.text(usualKg)) on Monday." }
+    }
 
     init(program: Program, workouts: [WorkoutTimeline], on date: Date) {
         // English like the rest of the app, whatever the device's language.
@@ -128,6 +137,10 @@ struct WatchToday: Equatable {
                 title = t.title
                 detail = program.workoutDetail(t, on: date)
                 start = .video(id)
+                if t.usesDumbbells, program.isLighterWeek(on: date) {
+                    let kg = program.suggestedKg(on: date)
+                    lighterWeek = LighterWeek(kg: kg, usualKg: kg + 1)
+                }
                 return
             }
             fallthrough

@@ -166,4 +166,16 @@ struct CueSettingsTests {
         watch.apply(message: ["x": 1])          // nothing about cues: unchanged
         #expect(watch.haptics == false)
     }
+
+    @Test func lowerMusicIsOnByDefaultAndReachesTheWatch() {
+        let phone = CueSettings(defaults: UserDefaults(suiteName: "cues-\(UUID().uuidString)")!)
+        #expect(phone.duckMusic)
+        var changes = 0
+        phone.onChange = { changes += 1 }
+        phone.duckMusic = false
+        #expect(changes == 1)
+        let watch = CueSettings(defaults: UserDefaults(suiteName: "cues-\(UUID().uuidString)")!)
+        watch.apply(message: phone.merged(into: [:]))
+        #expect(watch.duckMusic == false && watch.speech)
+    }
 }

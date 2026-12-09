@@ -51,6 +51,15 @@ struct WatchTodayTests {
         #expect(today.detail == "2 kg · 35 min")
     }
 
+    @Test func aLighterWeekSaysSoOnDumbbellDays() throws {
+        let tuesday = WatchToday(program: program, workouts: try workouts(), on: date(12, 22))  // week 4
+        #expect(tuesday.lighterWeek == WatchToday.LighterWeek(kg: 2, usualKg: 3))
+        #expect(tuesday.lighterWeek?.title == "Dumbbells 2 kg, a kilo under usual")
+        #expect(tuesday.lighterWeek?.backTo == "Back to 3 kg on Monday.")
+        #expect(WatchToday(program: program, workouts: try workouts(), on: date(12, 21)).lighterWeek == nil)  // bodyweight
+        #expect(WatchToday(program: program, workouts: try workouts(), on: date(12, 15)).lighterWeek == nil)  // week 3
+    }
+
     @Test func aWalkDayStartsABriskWalk() throws {
         let today = WatchToday(program: program, workouts: try workouts(), on: date(12, 12))  // Sat
         #expect(today.start == .walk(brisk: true))

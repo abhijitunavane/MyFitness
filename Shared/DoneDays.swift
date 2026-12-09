@@ -58,3 +58,40 @@ struct FinishedWorkoutEnder {
         return true
     }
 }
+
+/// "Still working out?": after 10 minutes paused the watch asks; Keep going asks again 10 minutes
+/// later; with no answer 20 minutes after asking, the workout ends and is saved.
+struct IdleCheck {
+    enum Action: Equatable { case none, ask, end }
+    var askAfter: TimeInterval = 600
+    var endAfterAsking: TimeInterval = 1200
+    private var pausedSince: Date?
+    private var askedAt: Date?
+    private var ended = false
+
+    var isAsking: Bool { askedAt != nil && !ended }
+
+    mutating func update(isPlaying: Bool, at now: Date) -> Action {
+        guard !isPlaying else {
+            pausedSince = nil
+            askedAt = nil
+            ended = false
+            return .none
+        }
+        let since = pausedSince ?? now
+        pausedSince = since
+        if let askedAt {
+            guard !ended, now.timeIntervalSince(askedAt) >= endAfterAsking else { return .none }
+            ended = true
+            return .end
+        }
+        guard now.timeIntervalSince(since) >= askAfter else { return .none }
+        askedAt = now
+        return .ask
+    }
+
+    mutating func keepGoing(at now: Date) {
+        pausedSince = now
+        askedAt = nil
+    }
+}

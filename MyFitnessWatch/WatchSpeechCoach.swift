@@ -13,13 +13,19 @@ final class WatchSpeechCoach: NSObject, AVSpeechSynthesizerDelegate {
     override init() {
         super.init()
         synthesizer.delegate = self
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .voicePrompt, options: [.duckOthers])
+    }
+
+    /// Ducks other audio, or mixes over it at full volume, as the "Lower music for cues" switch says.
+    private func configure() {
+        let options: AVAudioSession.CategoryOptions = CueSettings.shared.duckMusic ? [.duckOthers] : [.mixWithOthers]
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .voicePrompt, options: options)
     }
 
     func speak(_ cues: [Cue]) {
         guard !cues.isEmpty else { return }
         release?.cancel()
         if !active {
+            configure()
             active = (try? AVAudioSession.sharedInstance().setActive(true)) != nil
         }
         for cue in cues {

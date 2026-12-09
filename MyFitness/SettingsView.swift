@@ -25,10 +25,11 @@ struct SettingsView: View {
                 Section {
                     Toggle("Spoken cues on the watch", isOn: $cues.speech)
                     Toggle("Taps on the watch", isOn: $cues.haptics)
+                    Toggle("Lower music for cues", isOn: $cues.duckMusic)
                 } header: {
                     Text("Coaching cues")
                 } footer: {
-                    Text("A 3-2-1 countdown, the exercise's name and \"Rest, next …\", spoken by the watch and tapped on your wrist.")
+                    Text("A 3-2-1 countdown, the exercise's name and \"Rest, next …\", spoken by the watch and tapped on your wrist. Music from other apps dips while a cue is spoken.")
                 }
                 Section {
                     NavigationLink { GeminiSettingsView() } label: {

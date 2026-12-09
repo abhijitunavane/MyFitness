@@ -26,7 +26,9 @@ struct MyFitnessWatchApp: App {
                     session.activate()
                     workout.onMetrics = { [session] in session.send($0) }
                     workout.onRecord = { [session] in session.send($0) }
-                    workout.onFinished = { [session] in session.send(WatchCommand.end) }
+                    workout.onEndRequested = { [session, timer] activity in
+                        if activity == .timer { timer.handle(.end) } else { session.send(WatchCommand.end) }
+                    }
                     WaterTracker.shared.onChange = { [session] in session.send($0) }
                 }
                 .onChange(of: session.snapshot) { _, snapshot in
@@ -100,5 +102,45 @@ struct RootView: View {
         }
         // Horizontal pages: vertical paging would take the Digital Crown, which means Back here.
         .tabViewStyle(.page)
+        .fullScreenCover(isPresented: Binding(get: { workout.isAskingStillWorkingOut }, set: { _ in })) {
+            StillWorkingOutView(title: timeline.title,
+                                position: timeline.position(at: snapshot.estimatedTime(at: .now), skipping: Set(snapshot.skipped)),
+                                keepGoing: { workout.keepGoing() },
+                                end: { workout.endFromWatch() })
+        }
+    }
+}
+
+/// Asked after 10 minutes paused (see `IdleCheck`).
+struct StillWorkingOutView: View {
+    let title: String
+    let position: TimelinePosition
+    let keepGoing: () -> Void
+    let end: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("PAUSED 10 MIN").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.rest)
+                Text("Still working out?").font(.system(size: 20, weight: .bold))
+                Text(where_).font(.system(size: 13)).foregroundStyle(Theme.muted)
+                Button(action: keepGoing) {
+                    Text("Keep going").font(.system(size: 16, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 44)
+                        .foregroundStyle(.black).background(Theme.work, in: RoundedRectangle(cornerRadius: 16))
+                }
+                .buttonStyle(.plain).padding(.top, 4)
+                Button(action: end) {
+                    Text("End and save").font(.system(size: 16, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 44)
+                        .foregroundStyle(Theme.heart).background(Theme.heart.opacity(0.2), in: RoundedRectangle(cornerRadius: 16))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private var where_: String {
+        guard let n = position.segment?.exerciseNumber, position.exerciseCount > 0 else { return title }
+        return "\(title), at exercise \(n) of \(position.exerciseCount)"
     }
 }

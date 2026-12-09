@@ -124,6 +124,14 @@ final class CueSettings: ObservableObject {
         }
     }
 
+    /// Other audio (Spotify, Apple Music) dips while a cue is spoken; off: the cue plays over it.
+    @Published var duckMusic: Bool {
+        didSet {
+            defaults.set(duckMusic, forKey: Self.duckKey)
+            if duckMusic != oldValue { onChange?() }
+        }
+    }
+
     /// Called when a switch changes (the phone sends them to the watch).
     var onChange: (() -> Void)?
     private let defaults: UserDefaults
@@ -132,21 +140,25 @@ final class CueSettings: ObservableObject {
         self.defaults = defaults
         haptics = defaults.object(forKey: Self.hapticsKey) as? Bool ?? true
         speech = defaults.object(forKey: Self.speechKey) as? Bool ?? true
+        duckMusic = defaults.object(forKey: Self.duckKey) as? Bool ?? true
     }
 
     /// Both switches added to a message for the watch.
     func merged(into message: [String: Any]) -> [String: Any] {
-        message.merging([Self.messageKey: haptics, Self.speechMessageKey: speech]) { _, new in new }
+        message.merging([Self.messageKey: haptics, Self.speechMessageKey: speech, Self.duckMessageKey: duckMusic]) { _, new in new }
     }
 
     /// Takes the switches from the phone's message, if it has them.
     func apply(message: [String: Any]) {
         if let on = message[Self.messageKey] as? Bool, on != haptics { haptics = on }
         if let on = message[Self.speechMessageKey] as? Bool, on != speech { speech = on }
+        if let on = message[Self.duckMessageKey] as? Bool, on != duckMusic { duckMusic = on }
     }
 
     private static let messageKey = "cueHaptics"
     private static let speechMessageKey = "cueSpeech"
     private static let hapticsKey = "cues.haptics"
     private static let speechKey = "cues.speech"
+    private static let duckMessageKey = "cueDuck"
+    private static let duckKey = "cues.duckMusic"
 }
