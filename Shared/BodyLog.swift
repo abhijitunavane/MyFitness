@@ -41,6 +41,8 @@ final class BodyLog: ObservableObject {
     @Published private(set) var heightCm: Double?
     /// When the height was typed here or measured in Health.
     private var heightDate: Date?
+    /// The goal weight and date; nil until set.
+    @Published private(set) var goal: WeightGoal?
     private let fileURL: URL
     /// Health samples deleted here; never merged in again.
     private var dismissed: Set<UUID> = []
@@ -50,6 +52,7 @@ final class BodyLog: ObservableObject {
         var dismissed: Set<UUID>
         var heightCm: Double?
         var heightDate: Date?
+        var goal: WeightGoal?
     }
 
     init(fileURL: URL) {
@@ -60,6 +63,7 @@ final class BodyLog: ObservableObject {
             dismissed = saved.dismissed
             heightCm = saved.heightCm
             heightDate = saved.heightDate
+            goal = saved.goal
         } else if let list = try? JSONDecoder().decode([BodyEntry].self, from: data) {   // before dismissed was kept
             all = list.sorted { $0.date < $1.date }
         }
@@ -91,6 +95,11 @@ final class BodyLog: ObservableObject {
 
     /// Health's latest height: taken only if measured after the one here, so a save to Health
     /// that failed (or a read that started before Save) never undoes an edit.
+    func setGoal(_ goal: WeightGoal?) {
+        self.goal = goal
+        save()
+    }
+
     func mergeHealthHeight(_ cm: Double, measuredAt: Date) {
         guard BMI.heightRange.contains(cm), heightDate.map({ measuredAt > $0 }) ?? true else { return }
         guard cm != heightCm || heightDate != measuredAt else { return }
@@ -122,7 +131,7 @@ final class BodyLog: ObservableObject {
     private func save() {
         do {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try JSONEncoder().encode(Saved(entries: all, dismissed: dismissed, heightCm: heightCm, heightDate: heightDate)).write(to: fileURL, options: .atomic)
+            try JSONEncoder().encode(Saved(entries: all, dismissed: dismissed, heightCm: heightCm, heightDate: heightDate, goal: goal)).write(to: fileURL, options: .atomic)
         } catch {
             print("BodyLog: couldn't save: \(error)")
         }

@@ -8,6 +8,7 @@ struct BodyLogView: View {
     @State private var kind: BodyEntry.Kind = .weight
     @State private var adding = false
     @State private var editingHeight = false
+    @State private var editingGoal = false
 
     var body: some View {
         let entries = bodyLog.entries(kind)
@@ -39,7 +40,29 @@ struct BodyLogView: View {
             .listRowBackground(Color.clear)
             Section {
                 BodySummary(kind: kind, entries: entries)
-                if entries.count >= 2 { BodyChart(kind: kind, entries: entries) }
+                if kind == .weight, let goal = bodyLog.goal, let latest = entries.last?.value {
+                    GoalStatusRow(goal: goal, latest: latest, rate: WeightGoal.weeklyRate(entries, on: .now))
+                }
+                if entries.count >= 2 {
+                    BodyChart(kind: kind, entries: entries, plan: kind == .weight ? bodyLog.goal?.plan(entries) : nil)
+                }
+            }
+            if kind == .weight {
+                Section {
+                    Button { editingGoal = true } label: {
+                        HStack {
+                            Text("Goal weight").foregroundStyle(.primary)
+                            Spacer()
+                            Text(bodyLog.goal.map { "\($0.kg.formatted(.number.precision(.fractionLength(0...1)))) kg by \($0.by.formatted(date: .abbreviated, time: .omitted))" } ?? "Set")
+                                .foregroundStyle(.secondary).monospacedDigit()
+                            Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                } footer: {
+                    Text("The green band is 0.25–0.75 kg a week, a safe pace for fat loss; the dashed line goes straight to the goal.")
+                }
             }
             Section("Entries") {
                 if entries.isEmpty {
@@ -67,6 +90,10 @@ struct BodyLogView: View {
             Button { adding = true } label: { Label("Add", systemImage: "plus") }
         }
         .sheet(isPresented: $adding) { AddBodyEntryView(kind: kind) }
+        .sheet(isPresented: $editingGoal) {
+            GoalEditor(goal: bodyLog.goal, latest: entries.last?.value,
+                       defaultDate: WeightGoal.defaultDate(programStart: PlanSettings.shared.program.start))
+        }
         .sheet(isPresented: $editingHeight) {
             HeightEditor(heightCm: bodyLog.heightCm, latestWeight: bodyLog.entries(.weight).last?.value)
         }
@@ -100,15 +127,33 @@ struct BodySummary: View {
 struct BodyChart: View {
     let kind: BodyEntry.Kind
     let entries: [BodyEntry]
+    /// The goal's band and line, drawn from the first weigh-in to the goal date.
+    var plan: WeightGoal.Plan? = nil
 
     var body: some View {
-        let values = entries.map(\.value)
+        let values = entries.map(\.value) + (plan.map { [$0.goal.kg] } ?? [])
         let lo = (values.min() ?? 0) - 1, hi = (values.max() ?? 0) + 1
-        Chart(entries) { e in
-            LineMark(x: .value("Date", e.date), y: .value(kind.unit, e.value))
-            PointMark(x: .value("Date", e.date), y: .value(kind.unit, e.value))
+        let days = plan.map { p in stride(from: p.start, through: p.goal.by, by: 7 * 86_400).map { $0 } + [p.goal.by] } ?? []
+        Chart {
+            if let plan {
+                ForEach(days, id: \.self) { d in
+                    AreaMark(x: .value("Date", d), yStart: .value("lo", plan.band(at: d).lo), yEnd: .value("hi", plan.band(at: d).hi),
+                             series: .value("s", "band"))
+                        .foregroundStyle(Theme.work.opacity(0.12))
+                }
+                ForEach(days, id: \.self) { d in
+                    LineMark(x: .value("Date", d), y: .value(kind.unit, plan.line(at: d)), series: .value("s", "goal"))
+                        .foregroundStyle(Theme.work)
+                        .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 5]))
+                }
+            }
+            ForEach(entries) { e in
+                LineMark(x: .value("Date", e.date), y: .value(kind.unit, e.value), series: .value("s", "weight"))
+                    .foregroundStyle(Theme.rest)
+                PointMark(x: .value("Date", e.date), y: .value(kind.unit, e.value))
+                    .foregroundStyle(Theme.rest)
+            }
         }
-        .foregroundStyle(Theme.rest)
         .chartYScale(domain: lo...hi)
         .chartYAxisLabel(kind.unit)
         .frame(height: 180)
@@ -311,5 +356,85 @@ private struct AddBodyEntryView: View {
         guard let v = Double(text.replacingOccurrences(of: ",", with: ".")) else { return nil }
         let range: ClosedRange<Double> = kind == .weight ? 20...300 : 40...200
         return range.contains(v) ? v : nil
+    }
+}
+
+/// "84 kg · On track · goal 75 kg", then this rate, the target rate and kg to go.
+struct GoalStatusRow: View {
+    let goal: WeightGoal
+    let latest: Double
+    let rate: Double?
+
+    var body: some View {
+        let status = goal.status(latest: latest, rate: rate)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(status?.title ?? "Need 2 weeks of weigh-ins").font(.headline).foregroundStyle(color(status))
+                Spacer()
+                Text("goal \(goal.kg.formatted(.number.precision(.fractionLength(0...1)))) kg").font(.subheadline).foregroundStyle(.secondary)
+            }
+            HStack {
+                stat(rate.map { "\($0 > 0 ? "+" : "")\($0.formatted(.number.precision(.fractionLength(1)))) kg" } ?? "--", "a week, last 4", color(status))
+                stat("−0.5 kg", "target a week", .primary)
+                stat("\(goal.toGo(latest: latest).formatted(.number.precision(.fractionLength(0...1)))) kg", "to go", .primary)
+            }
+            if let status { Text(status.advice).font(.footnote).foregroundStyle(.secondary) }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func stat(_ value: String, _ label: String, _ color: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(value).font(.headline).monospacedDigit().foregroundStyle(color)
+            Text(label).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func color(_ s: WeightGoal.Status?) -> Color {
+        switch s {
+        case .onTrack?, .reached?: return Theme.work
+        case .losingFast?: return Theme.energy
+        case .behind?: return Theme.rest
+        case nil: return .secondary
+        }
+    }
+}
+
+/// Set or clear the goal weight and its date.
+struct GoalEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var kg: Double
+    @State private var by: Date
+    private let hasGoal: Bool
+
+    init(goal: WeightGoal?, latest: Double?, defaultDate: Date) {
+        _kg = State(initialValue: goal?.kg ?? ((latest ?? 80) - 5).rounded())
+        _by = State(initialValue: goal?.by ?? max(defaultDate, Date().addingTimeInterval(28 * 86_400)))
+        hasGoal = goal != nil
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Stepper(value: $kg, in: 30...250, step: 0.5) {
+                    LabeledContent("Goal weight", value: "\(kg.formatted(.number.precision(.fractionLength(0...1)))) kg")
+                }
+                DatePicker("By", selection: $by, in: Date()..., displayedComponents: .date)
+                if hasGoal {
+                    Button("Remove goal", role: .destructive) { BodyLog.shared.setGoal(nil); dismiss() }
+                }
+            }
+            .navigationTitle("Weight goal")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { BodyLog.shared.setGoal(WeightGoal(kg: kg, by: by)); dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+        .preferredColorScheme(.dark)
     }
 }
