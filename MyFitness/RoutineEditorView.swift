@@ -9,7 +9,7 @@ struct RoutineEditorView: View {
         Form {
             Section {
                 Picker("Routine", selection: Binding(get: { plan.routine.mode == .inOrder },
-                                                     set: { plan.useOrder($0, next: todaysStepIndex, trainedToday: trainedToday) })) {
+                                                     set: { plan.useOrder($0, next: todaysStepIndex, records: log.records) })) {
                     Text("By weekday").tag(false)
                     Text("In order").tag(true)
                 }
@@ -42,7 +42,7 @@ struct RoutineEditorView: View {
     private var orderSection: some View {
         Section {
             ForEach(Array(plan.routine.order.enumerated()), id: \.offset) { i, step in
-                Button { plan.useOrder(true, next: i, trainedToday: trainedToday) } label: {
+                Button { plan.useOrder(true, next: i, trainedToday: trainedToday, records: log.records) } label: {
                     HStack(spacing: 12) {
                         Text("\(i + 1)").monospacedDigit().foregroundStyle(.secondary).frame(width: 20)
                         Image(systemName: step.icon).foregroundStyle(Theme.work)
@@ -73,21 +73,19 @@ struct RoutineEditorView: View {
 
     @ObservedObject private var log = WorkoutLog.shared
 
-    private var trainedToday: Bool { !log.records(on: .now).isEmpty }
+    /// Today's step is done (by the same rule the rotation uses), so a step chosen now is tomorrow's.
+    private var trainedToday: Bool { Rotation.next(plan.routine, records: log.records).tomorrow }
 
-    /// The step marked NEXT: the one the anchor gives (counted on from its day), by position.
+    /// The step marked NEXT.
     private var nextIndex: Int? {
-        let n = plan.routine.order.count
-        guard n > 0, plan.routine.mode == .inOrder else { return nil }
-        let anchor = plan.routine.anchor ?? RotationAnchor(day: plan.start, index: 0)
-        let cal = Calendar.current
-        var days = cal.dateComponents([.day], from: cal.startOfDay(for: anchor.day), to: cal.startOfDay(for: .now)).day ?? 0
-        if trainedToday { days += 1 }                  // today's is done: the next is tomorrow's
-        return ((anchor.index + days) % n + n) % n
+        guard !plan.routine.order.isEmpty, plan.routine.mode == .inOrder else { return nil }
+        return Rotation.next(plan.routine, records: log.records).index
     }
 
     /// Where "In order" starts when switched on: today's weekday's place in the order.
-    private var todaysStepIndex: Int { (Calendar.current.component(.weekday, from: .now) + 5) % 7 }
+    private var todaysStepIndex: Int {
+        (Calendar.current.component(.weekday, from: .now) + 5) % 7 % max(plan.routine.order.count, 1)
+    }
 
     private func editOrder(move: (IndexSet, Int)? = nil, delete: IndexSet? = nil, append: PlannedWorkout? = nil) {
         var order = plan.routine.order
@@ -103,7 +101,7 @@ struct RoutineEditorView: View {
             }
         } ?? 0
         plan.routine.order = order
-        plan.useOrder(true, next: next, trainedToday: trainedToday)
+        plan.useOrder(true, next: next, trainedToday: trainedToday, records: log.records)
     }
 
     private var weekdaySection: some View {

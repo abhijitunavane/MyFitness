@@ -9,6 +9,12 @@ struct WeightGoal: Codable, Equatable {
     var setOn: Date?
     var startKg: Double?
 
+    /// The goal after an edit: a new target (or one set before the start was kept) starts its plan now.
+    func edited(kg: Double, by: Date, latest: Double?, now: Date = Date()) -> WeightGoal {
+        if kg == self.kg, let setOn, let startKg { return WeightGoal(kg: kg, by: by, setOn: setOn, startKg: startKg) }
+        return WeightGoal(kg: kg, by: by, setOn: latest == nil ? nil : now, startKg: latest)
+    }
+
     init(kg: Double, by: Date, setOn: Date? = nil, startKg: Double? = nil) {
         self.kg = kg
         self.by = by
@@ -44,8 +50,10 @@ struct WeightGoal: Codable, Equatable {
     /// Change in kg a week over the last 4 weeks (7-day averages at both ends); nil with under 2 weeks of data.
     static func weeklyRate(_ entries: [BodyEntry], on date: Date) -> Double? {
         let weights = entries.filter { $0.kind == .weight && $0.date <= date }.sorted { $0.date < $1.date }
-        // Up to the latest weigh-in, so a week without one doesn't hide the trend.
-        guard let first = weights.first, let date = weights.last?.date,
+        // Up to the latest weigh-in, so a week without one doesn't hide the trend; one over two
+        // weeks old is no trend at all.
+        guard let latest = weights.last?.date, date.timeIntervalSince(latest) <= 14 * 86_400 else { return nil }
+        guard let first = weights.first, let date = Optional(latest),
               let now = BodyStats.sevenDayAverage(weights, on: date) else { return nil }
         let from = max(first.date, date.addingTimeInterval(-28 * 86_400))
         let days = date.timeIntervalSince(from) / 86_400

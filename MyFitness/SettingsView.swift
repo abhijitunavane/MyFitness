@@ -12,7 +12,7 @@ struct SettingsView: View {
 
     private var folderFooter: String {
         if let problem = folderCopy.problem { return problem }
-        var text = "Pick iCloud Drive › MyFitness: after each workout and body entry, workouts.csv, exercises.csv and body.csv are saved there. On the Mac, the MyFitness MCP server reads them, so Claude can answer questions about your log (setup: tools/mcp in the repo). Nothing leaves your iCloud."
+        var text = "Pick iCloud Drive › MyFitness: after each workout and body entry, workouts.csv, exercises.csv and body.csv are saved there. On the Mac, the MyFitness MCP server reads them, so Claude can answer questions about your log (setup: tools/mcp in the repo). The files stay in your iCloud; what Claude reads from them goes to Claude when you ask."
         if let last = folderCopy.lastWritten { text += " Last saved \(last.formatted(date: .omitted, time: .shortened))." }
         return text
     }

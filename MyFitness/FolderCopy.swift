@@ -19,6 +19,7 @@ final class FolderCopy: ObservableObject {
     private static let bookmarkKey = "folderCopy.bookmark"
     private var pending: Task<Void, Never>?
     private var watching: AnyCancellable?
+    private var needsRefresh = false
 
     private init() {
         folderName = resolve()?.lastPathComponent
@@ -48,6 +49,7 @@ final class FolderCopy: ObservableObject {
     }
 
     func stop() {
+        pending?.cancel()
         defaults.removeObject(forKey: Self.bookmarkKey)
         folderName = nil
         lastWritten = nil
@@ -59,28 +61,42 @@ final class FolderCopy: ObservableObject {
         pending?.cancel()
         pending = Task { [weak self] in
             if seconds > 0 { guard (try? await Task.sleep(for: .seconds(seconds))) != nil else { return } }
-            self?.write()
+            await self?.write()
         }
     }
 
-    private func write() {
+    /// Builds and writes the files away from the main thread (coordinating with iCloud can wait).
+    private func write() async {
+        guard defaults.data(forKey: Self.bookmarkKey) != nil else { return }
         guard let folder = resolve() else {
             problem = "The folder can't be found. Pick it again."
             return
         }
-        let scoped = folder.startAccessingSecurityScopedResource()
-        defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
-        var failure: Error?
-        NSFileCoordinator().coordinate(writingItemAt: folder, options: [], error: nil) { url in
-            do { try DataExport.write(to: url, records: WorkoutLog.shared.records, body: BodyLog.shared.all) }
-            catch { failure = error }
-        }
-        if let failure {
-            problem = "Couldn't write the files."
-            log.error("Write failed: \(failure.localizedDescription, privacy: .public)")
-        } else {
+        let records = WorkoutLog.shared.records
+        let body = BodyLog.shared.all
+        let refresh = needsRefresh
+        let result: Result<Data?, Error> = await Task.detached(priority: .utility) {
+            let scoped = folder.startAccessingSecurityScopedResource()
+            defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+            // A stale bookmark is renewed while access is open.
+            let fresh = refresh ? try? folder.bookmarkData() : nil
+            var coordination: NSError?
+            var failure: Error?
+            NSFileCoordinator().coordinate(writingItemAt: folder, options: [], error: &coordination) { url in
+                do { try DataExport.write(to: url, records: records, body: body) } catch { failure = error }
+            }
+            if let error = coordination ?? failure { return .failure(error) }
+            return .success(fresh)
+        }.value
+        switch result {
+        case .success(let fresh):
+            if let fresh, defaults.data(forKey: Self.bookmarkKey) != nil { defaults.set(fresh, forKey: Self.bookmarkKey) }
+            needsRefresh = false
             lastWritten = Date()
             problem = nil
+        case .failure(let error):
+            problem = "Couldn't write the files."
+            log.error("Write failed: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -88,7 +104,7 @@ final class FolderCopy: ObservableObject {
         guard let data = defaults.data(forKey: Self.bookmarkKey) else { return nil }
         var stale = false
         guard let url = try? URL(resolvingBookmarkData: data, bookmarkDataIsStale: &stale) else { return nil }
-        if stale, let fresh = try? url.bookmarkData() { defaults.set(fresh, forKey: Self.bookmarkKey) }
+        if stale { needsRefresh = true }
         return url
     }
 }

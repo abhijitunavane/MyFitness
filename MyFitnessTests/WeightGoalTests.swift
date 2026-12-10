@@ -42,7 +42,20 @@ struct WeightGoalTests {
 
     @Test func rateEndsAtTheLatestWeighIn() {
         let entries = [w(0, 86), w(28, 83.6)]
-        #expect(WeightGoal.weeklyRate(entries, on: day(60)) == -0.6)
+        #expect(WeightGoal.weeklyRate(entries, on: day(40)) == -0.6)
+    }
+
+    @Test func noRateWhenTheLatestWeighInIsOld() {
+        #expect(WeightGoal.weeklyRate([w(0, 86), w(28, 83.6)], on: day(90)) == nil)
+    }
+
+    @Test func aNewTargetStartsANewPlan() {
+        var old = WeightGoal(kg: 75, by: day(180), setOn: day(0), startKg: 84)
+        #expect(old.edited(kg: 75, by: day(200), latest: 80, now: day(60)).setOn == day(0))
+        let changed = old.edited(kg: 70, by: day(300), latest: 75, now: day(120))
+        #expect(changed.setOn == day(120) && changed.startKg == 75)
+        old.setOn = nil
+        #expect(old.edited(kg: 75, by: day(200), latest: 80, now: day(60)).setOn == day(60))
     }
 
     @Test func fasterThanTheBandIsTooFast() {

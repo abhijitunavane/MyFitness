@@ -113,7 +113,8 @@ struct Program {
     /// counts as missed, not as the rest day one-step-a-day would put there). Empty by weekday.
     func pastPlans(_ records: [WorkoutRecord], through today: Date) -> [Date: PlannedWorkout] {
         guard routine.mode == .inOrder, let start = routine.rotationStart else { return [:] }
-        return Rotation.steps(order: routine.order, records: records, from: start, until: today, calendar: calendar)
+        let replayed = Rotation.steps(order: routine.order, records: records, from: start, until: today, calendar: calendar)
+        return routine.frozen.merging(replayed) { _, new in new }
     }
 
     /// 1-based program week; days before the start count as week 1.

@@ -126,4 +126,41 @@ struct RotationTests {
         #expect(past[cal.startOfDay(for: date(9))] == a)
         #expect(p.streak(records, today: date(10)) == 0)
     }
+
+    @Test func stepsMatchTheAnchorForEveryDay() {
+        let start = RotationAnchor(day: date(1, hour: 0), index: 1)
+        let records = [record(1), record(2, kind: .walk), record(4), record(6)]
+        let steps = Rotation.steps(order: order, records: records, from: start, until: date(12), calendar: cal)
+        for d in 1..<12 {
+            let a = Rotation.anchor(order: order, records: records, from: start.day, startIndex: 1, today: date(d), calendar: cal)
+            #expect(steps[cal.startOfDay(for: date(d))] == order[a.index])
+        }
+        #expect(steps.count == 11)
+    }
+
+    @Test func todaysStepCountsAsDoneOnlyWhenItWouldAdvance() {
+        var r = WeeklyRoutine.standard
+        r.mode = .inOrder
+        r.anchor = RotationAnchor(day: cal.startOfDay(for: date(7)), index: 0)      // a video step
+        #expect(Rotation.next(r, records: [record(7, kind: .walk)], today: date(7, hour: 20), calendar: cal) == .init(index: 0, tomorrow: false))
+        #expect(Rotation.next(r, records: [record(7)], today: date(7, hour: 20), calendar: cal) == .init(index: 1, tomorrow: true))
+        r.anchor = RotationAnchor(day: cal.startOfDay(for: date(8)), index: 3)      // chosen for tomorrow
+        #expect(Rotation.next(r, records: [record(7)], today: date(7, hour: 21), calendar: cal) == .init(index: 3, tomorrow: true))
+        r.anchor = RotationAnchor(day: cal.startOfDay(for: date(5)), index: 0)      // anchor two days old
+        #expect(Rotation.next(r, records: [record(5), record(6)], today: date(7), calendar: cal) == .init(index: 2, tomorrow: false))
+    }
+
+    @Test func choosingANewNextKeepsTheReplayedPast() {
+        let settings = PlanSettings(defaults: UserDefaults(suiteName: "plan-\(UUID())")!)
+        settings.routine.order = [a, .easyWalkOrRest]
+        settings.useOrder(true, next: 0, today: date(7), calendar: cal)
+        let records = [record(7)]
+        // 8 = rest after A, 9 and 10 = A missed. On 11 the user reorders: the past stays as it was.
+        settings.useOrder(true, next: 1, today: date(11), records: records, calendar: cal)
+        var p = Program(start: date(7, hour: 0), calendar: cal)
+        p.routine = settings.routine
+        let past = p.pastPlans(records, through: date(11))
+        #expect(past[cal.startOfDay(for: date(9))] == a && past[cal.startOfDay(for: date(10))] == a)
+        #expect(past[cal.startOfDay(for: date(8))] == .easyWalkOrRest)
+    }
 }

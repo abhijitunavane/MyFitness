@@ -76,5 +76,20 @@ class ServerTests(unittest.TestCase):
         self.assertTrue(bad["result"]["isError"])
 
 
+    def test_bad_files_and_messages_dont_kill_the_server(self):
+        with open(os.path.join(self.dir, "workouts.csv"), "w") as f:
+            f.write("Date,Workout\n2026-12-01,HIIT\n")
+        out = m.handle({"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "summary", "arguments": {}}}, self.data)
+        self.assertEqual(json.loads(out["result"]["content"][0]["text"])["workouts"], 1)   # missing columns read as empty
+        bad = m.handle({"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "recent_workouts", "arguments": {"days": "x"}}}, self.data)
+        self.assertTrue(bad["result"]["isError"])
+        self.assertEqual(m.answer([{"jsonrpc": "2.0", "id": 6, "method": "ping"}], self.data)["error"]["code"], -32600)
+        self.assertEqual(m.answer({"jsonrpc": "2.0", "id": 7, "method": "ping"}, self.data)["result"], {})
+
+    def test_initialize_answers_a_supported_version(self):
+        out = m.handle({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "1999-01-01"}}, self.data)
+        self.assertEqual(out["result"]["protocolVersion"], m.PROTOCOL_VERSION)
+
+
 if __name__ == "__main__":
     unittest.main()

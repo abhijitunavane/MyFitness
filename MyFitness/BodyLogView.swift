@@ -408,13 +408,11 @@ struct GoalEditor: View {
     @State private var by: Date
     private let hasGoal: Bool
     private let latest: Double?
-    private let setOn: Date?
-    private let startKg: Double?
+    private let original: WeightGoal?
 
     init(goal: WeightGoal?, latest: Double?, defaultDate: Date) {
         self.latest = latest
-        setOn = goal?.setOn
-        startKg = goal?.startKg
+        original = goal
         _kg = State(initialValue: goal?.kg ?? ((latest ?? 80) - 5).rounded())
         _by = State(initialValue: goal?.by ?? max(defaultDate, Date().addingTimeInterval(28 * 86_400)))
         hasGoal = goal != nil
@@ -438,8 +436,9 @@ struct GoalEditor: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         // Kept from when the goal was first set, so the band doesn't move on an edit.
-                        BodyLog.shared.setGoal(WeightGoal(kg: kg, by: by, setOn: setOn ?? (latest == nil ? nil : Date()),
-                                                          startKg: startKg ?? latest))
+                        let goal = original?.edited(kg: kg, by: by, latest: latest)
+                            ?? WeightGoal(kg: kg, by: by, setOn: latest == nil ? nil : Date(), startKg: latest)
+                        BodyLog.shared.setGoal(goal)
                         dismiss()
                     }
                 }

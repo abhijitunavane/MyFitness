@@ -15,6 +15,7 @@ from datetime import date, timedelta
 from typing import Any, Dict, List, Optional
 
 PROTOCOL_VERSION = "2025-06-18"
+SUPPORTED_VERSIONS = {"2024-11-05", "2025-03-26", "2025-06-18"}
 DEFAULT_DIR = os.path.expanduser("~/Library/Mobile Documents/com~apple~CloudDocs/MyFitness")
 
 
@@ -44,25 +45,26 @@ class Data:
             raise NoData(f"No {name} in {self.folder}. In MyFitness, Settings > Your data > Keep a copy in, "
                          "pick iCloud Drive > MyFitness (or set MYFITNESS_DIR).")
         with open(path, newline="", encoding="utf-8") as f:
-            return list(csv.DictReader(f))
+            # Missing columns or short rows read as empty, never None.
+            return [{k: (v or "") for k, v in row.items() if k is not None} for row in csv.DictReader(f)]
 
     def workouts(self) -> List[Dict[str, Any]]:
         out = []
         for r in self._rows("workouts.csv"):
-            done, _, total = r["Exercises"].partition("/")
-            out.append({"date": r["Date"], "time": r["Time"], "workout": r["Workout"], "kind": r["Kind"],
-                        "minutes": _int(r["Minutes"]), "exercises_done": _int(done), "exercise_count": _int(total),
-                        "active_kcal": _int(r["Active kcal"]), "avg_heart_rate": _int(r["Avg heart rate"]),
-                        "dumbbells_kg": _num(r["Dumbbells (kg)"])})
+            done, _, total = r.get("Exercises", "").partition("/")
+            out.append({"date": r.get("Date", ""), "time": r.get("Time", ""), "workout": r.get("Workout", ""), "kind": r.get("Kind", ""),
+                        "minutes": _int(r.get("Minutes", "")), "exercises_done": _int(done), "exercise_count": _int(total),
+                        "active_kcal": _int(r.get("Active kcal", "")), "avg_heart_rate": _int(r.get("Avg heart rate", "")),
+                        "dumbbells_kg": _num(r.get("Dumbbells (kg)", ""))})
         return out
 
     def exercises(self) -> List[Dict[str, Any]]:
-        return [{"date": r["Date"], "workout": r["Workout"], "number": _int(r["Number"]), "exercise": r["Exercise"],
-                 "avg_heart_rate": _int(r["Avg heart rate"]), "peak_heart_rate": _int(r["Peak heart rate"]),
-                 "dumbbells_kg": _num(r["Dumbbells (kg)"])} for r in self._rows("exercises.csv")]
+        return [{"date": r.get("Date", ""), "workout": r.get("Workout", ""), "number": _int(r.get("Number", "")), "exercise": r.get("Exercise", ""),
+                 "avg_heart_rate": _int(r.get("Avg heart rate", "")), "peak_heart_rate": _int(r.get("Peak heart rate", "")),
+                 "dumbbells_kg": _num(r.get("Dumbbells (kg)", ""))} for r in self._rows("exercises.csv")]
 
     def body(self) -> List[Dict[str, Any]]:
-        return [{"date": r["Date"], "measurement": r["Measurement"], "value": _num(r["Value"]), "unit": r["Unit"]}
+        return [{"date": r.get("Date", ""), "measurement": r.get("Measurement", ""), "value": _num(r.get("Value", "")), "unit": r.get("Unit", "")}
                 for r in self._rows("body.csv")]
 
 
@@ -106,7 +108,7 @@ def hardest_exercises(data: Data, days: int = 28, limit: int = 5, today: Optiona
         avgs = [e["avg_heart_rate"] for e in es if e["avg_heart_rate"] is not None]
         out.append({"exercise": name, "avg_peak_heart_rate": round(sum(e["peak_heart_rate"] for e in es) / len(es)),
                     "avg_heart_rate": round(sum(avgs) / len(avgs)) if avgs else None, "times": len(es)})
-    out.sort(key=lambda r: (-r["avg_peak_heart_rate"], -(r["avg_heart_rate"] or 0), r["exercise"]))
+    out.sort(key=lambda r: (-r.get("avg_peak_heart_rate", ""), -(r.get("avg_heart_rate", "") or 0), r.get("exercise", "")))
     return out[:limit]
 
 
@@ -149,7 +151,8 @@ def handle(msg: Dict[str, Any], data: Data) -> Optional[Dict[str, Any]]:
     if id_ is None:                      # a notification: no answer
         return None
     if method == "initialize":
-        version = (msg.get("params") or {}).get("protocolVersion") or PROTOCOL_VERSION
+        asked = (msg.get("params") or {}).get("protocolVersion")
+        version = asked if asked in SUPPORTED_VERSIONS else PROTOCOL_VERSION
         return _result(id_, {"protocolVersion": version, "capabilities": {"tools": {}},
                              "serverInfo": {"name": "myfitness", "version": "1.0"},
                              "instructions": "Read-only access to the owner's MyFitness workout log, exercises and body measurements."})
@@ -165,9 +168,19 @@ def handle(msg: Dict[str, Any], data: Data) -> Optional[Dict[str, Any]]:
         try:
             out = tool["fn"](data, **(params.get("arguments") or {}))
             return _result(id_, {"content": [{"type": "text", "text": json.dumps(out, ensure_ascii=False)}]})
-        except (NoData, TypeError, ValueError) as e:
-            return _result(id_, {"content": [{"type": "text", "text": str(e)}], "isError": True})
+        except Exception as e:          # a bad file or argument is an answer, never a crash
+            return _result(id_, {"content": [{"type": "text", "text": f"{type(e).__name__}: {e}"}], "isError": True})
     return {"jsonrpc": "2.0", "id": id_, "error": {"code": -32601, "message": f"Method not found: {method}"}}
+
+
+def answer(msg: Any, data: Data) -> Optional[Dict[str, Any]]:
+    """`handle`, made safe: anything unexpected becomes a JSON-RPC error instead of ending the server."""
+    if not isinstance(msg, dict):
+        return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Expected one JSON-RPC message object"}}
+    try:
+        return handle(msg, data)
+    except Exception as e:
+        return {"jsonrpc": "2.0", "id": msg.get("id"), "error": {"code": -32603, "message": f"{type(e).__name__}: {e}"}}
 
 
 def main() -> None:
@@ -180,7 +193,7 @@ def main() -> None:
             msg = json.loads(line)
         except json.JSONDecodeError:
             continue
-        out = handle(msg, data)
+        out = answer(msg, data)
         if out is not None:
             sys.stdout.write(json.dumps(out) + "\n")
             sys.stdout.flush()

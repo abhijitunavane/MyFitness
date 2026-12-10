@@ -14,6 +14,8 @@ struct WeeklyRoutine: Equatable, Codable {
     var anchor: RotationAnchor?
     /// The step "in order" started from, and on which day; counted on from here each time.
     var rotationStart: RotationAnchor?
+    /// Days before `rotationStart` as they were replayed when the order or the next step last changed.
+    var frozen: [Date: PlannedWorkout] = [:]
 
     static let standard = WeeklyRoutine(days: [
         .video(PlannedWorkout.bodyweightHIIT), .video(PlannedWorkout.dumbbellHIIT),
@@ -40,6 +42,7 @@ struct WeeklyRoutine: Equatable, Codable {
         self.order = order.isEmpty ? days : order
         anchor = try c.decodeIfPresent(RotationAnchor.self, forKey: .anchor)
         rotationStart = try c.decodeIfPresent(RotationAnchor.self, forKey: .rotationStart)
+        frozen = try c.decodeIfPresent([Date: PlannedWorkout].self, forKey: .frozen) ?? [:]
     }
 
     /// The plan for a Gregorian weekday (1 = Sunday … 7 = Saturday).
@@ -79,20 +82,54 @@ extension Rotation {
         return min(after, max(positions.count - 1, 0))
     }
 
-    /// The step of each day from `start` up to (not including) `end`, replaying what was done.
+    /// The step of each day from `start` up to (not including) `end`, replaying what was done (one pass).
     static func steps(order: [PlannedWorkout], records: [WorkoutRecord], from start: RotationAnchor, until end: Date,
                       calendar: Calendar = .current) -> [Date: PlannedWorkout] {
         guard !order.isEmpty else { return [:] }
+        let byDay = Dictionary(grouping: records) { calendar.startOfDay(for: $0.start) }
         var out: [Date: PlannedWorkout] = [:]
+        var index = min(max(start.index, 0), order.count - 1)
         var day = calendar.startOfDay(for: start.day)
         let last = calendar.startOfDay(for: end)
         while day < last {
-            let a = anchor(order: order, records: records, from: start.day, startIndex: start.index, today: day, calendar: calendar)
-            out[day] = order[a.index]
+            out[day] = order[index]
+            if advances(order[index], done: byDay[day] ?? []) { index = (index + 1) % order.count }
             guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
             day = next
         }
         return out
+    }
+
+    /// Whether a day with these workouts finishes the step: a video needs a workout, a walk anything,
+    /// a rest step passes by itself.
+    static func advances(_ step: PlannedWorkout, done: [WorkoutRecord]) -> Bool {
+        switch step {
+        case .video: return done.contains { $0.kind != .walk }
+        case .briskWalk: return !done.isEmpty
+        case .easyWalkOrRest: return true
+        }
+    }
+
+    struct Next: Equatable {
+        var index: Int
+        /// Today's step is already done, so this one is tomorrow's.
+        var tomorrow: Bool
+    }
+
+    /// The step to show as NEXT in the editor.
+    static func next(_ routine: WeeklyRoutine, records: [WorkoutRecord], today: Date = Date(),
+                     calendar: Calendar = .current) -> Next {
+        let n = routine.order.count
+        let todayStart = calendar.startOfDay(for: today)
+        guard n > 0, let anchor = routine.anchor ?? routine.rotationStart else { return Next(index: 0, tomorrow: false) }
+        if calendar.startOfDay(for: anchor.day) > todayStart { return Next(index: anchor.index % n, tomorrow: true) }
+        let now = Rotation.anchor(order: routine.order, records: records, from: anchor.day, startIndex: anchor.index,
+                                  today: today, calendar: calendar)
+        let doneToday = records.filter { calendar.isDate($0.start, inSameDayAs: today) }
+        if !doneToday.isEmpty, advances(routine.order[now.index], done: doneToday) {
+            return Next(index: (now.index + 1) % n, tomorrow: true)
+        }
+        return Next(index: now.index, tomorrow: false)
     }
 }
 
@@ -107,14 +144,7 @@ enum Rotation {
         var index = min(max(startIndex, 0), order.count - 1)
         var day = calendar.startOfDay(for: start)
         while day < todayStart {
-            let done = byDay[day] ?? []
-            let advances: Bool
-            switch order[index] {
-            case .video: advances = done.contains { $0.kind != .walk }
-            case .briskWalk: advances = !done.isEmpty
-            case .easyWalkOrRest: advances = true
-            }
-            if advances { index = (index + 1) % order.count }
+            if advances(order[index], done: byDay[day] ?? []) { index = (index + 1) % order.count }
             guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
             day = next
         }
@@ -196,18 +226,27 @@ final class PlanSettings: ObservableObject {
 
     /// Switches "in order" on (with `next` as today's step) or back to weekdays.
     /// After a workout today, the chosen step is tomorrow's.
-    func useOrder(_ on: Bool, next: Int, today: Date = Date(), trainedToday: Bool = false, calendar: Calendar = .current) {
+    /// `records` keep the days already replayed as they were (streaks and the week strip).
+    func useOrder(_ on: Bool, next: Int, today: Date = Date(), trainedToday: Bool = false, records: [WorkoutRecord] = [],
+                  calendar: Calendar = .current) {
         var r = routine
         r.mode = on ? .inOrder : .byWeekday
         if on {
             let day = calendar.startOfDay(for: today)
             let from = trainedToday ? calendar.date(byAdding: .day, value: 1, to: day) ?? day : day
+            if routine.mode == .inOrder, let old = routine.rotationStart {
+                let past = Rotation.steps(order: routine.order, records: records, from: old, until: min(from, day), calendar: calendar)
+                r.frozen.merge(past) { _, new in new }
+                let keepFrom = calendar.date(byAdding: .day, value: -400, to: day) ?? day
+                r.frozen = r.frozen.filter { $0.key >= keepFrom }
+            }
             let start = RotationAnchor(day: from, index: min(max(next, 0), max(r.order.count - 1, 0)))
             r.rotationStart = start
             r.anchor = start
         } else {
             r.rotationStart = nil
             r.anchor = nil
+            r.frozen = [:]
         }
         routine = r
     }
