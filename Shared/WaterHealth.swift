@@ -68,6 +68,22 @@ enum WaterHealth {
         }
     }
 
+    /// Which of `ids` are Water samples in Health here (another device's drinks arrive by Health
+    /// sync); nil if Health couldn't be read.
+    static func present(_ ids: Set<UUID>) async -> Set<UUID>? {
+        guard !ids.isEmpty else { return [] }
+        guard await authorize() else { return nil }
+        let descriptor = HKSampleQueryDescriptor(
+            predicates: [.quantitySample(type: type, predicate: HKQuery.predicateForObjects(with: ids))],
+            sortDescriptors: [])
+        do {
+            return Set(try await descriptor.result(for: store).map(\.uuid))
+        } catch {
+            waterLog.error("Reading water samples failed: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
+
     /// When the latest drink today was: .some(nil) if none, nil if Health couldn't be read.
     static func lastDrinkToday(calendar: Calendar = .current) async -> Date?? {
         guard await authorize() else { return nil }
@@ -86,7 +102,16 @@ enum WaterHealth {
 /// Today's water for the screens, and the one drink that can still be undone.
 @MainActor
 final class WaterTracker: ObservableObject {
-    static let shared = WaterTracker()
+    static let shared = WaterTracker(defaults: .standard)
+    private static let pendingKey = "water.pending"
+    private let defaults: UserDefaults?
+
+    /// `defaults` keeps the other device's unsynced drinks across relaunches; nil keeps nothing.
+    init(defaults: UserDefaults? = nil) {
+        self.defaults = defaults
+        pending = defaults?.data(forKey: Self.pendingKey)
+            .flatMap { try? JSONDecoder().decode(WaterPending.self, from: $0) } ?? WaterPending()
+    }
 
     @Published private(set) var todayMl: Double = 0 {
         didSet { WaterWidgetState.publish(totalMl: todayMl, plan: WaterSettings.shared.plan) }
@@ -96,46 +121,66 @@ final class WaterTracker: ObservableObject {
     @Published private(set) var weekTotals: [Date: Double] = [:]
     @Published private(set) var undo: WaterUndo?
 
-    /// After a drink is saved, or undone (a negative amount). The phone reschedules its reminder;
-    /// the watch tells the phone.
+    /// After a drink is saved, or undone (a negative amount). Each device tells the other; the
+    /// phone also re-plans its reminders.
     var onChange: ((WaterLogged) -> Void)?
 
     var day: WaterDay { WaterDay(totalMl: todayMl, goalMl: WaterSettings.shared.plan.goalMl) }
 
-    /// The least today can be after drinks the watch reported that Health here hasn't synced yet.
-    private var floor: WaterTodayFloor?
+    /// The other device's drinks and Undos that Health here may not have synced yet.
+    private var pending: WaterPending {
+        didSet {
+            guard pending != oldValue, let defaults else { return }
+            defaults.set(try? JSONEncoder().encode(pending), forKey: Self.pendingKey)
+        }
+    }
 
     /// Re-reads Health. Returns false if it couldn't be read; what's shown is then kept as it was.
     @discardableResult
     func refresh() async -> Bool {
         let calendar = Calendar.current
         let weekAgo = calendar.date(byAdding: .day, value: -6, to: Date()) ?? Date()
-        let totals = await WaterHealth.dailyTotals(from: weekAgo)
-        guard apply(totals: totals) else { return false }
+        // Which pending drinks Health has, read before the totals: a sync landing in between can
+        // then only count a drink twice for a moment, never lose it. Again if one arrived meanwhile.
+        var present: Set<UUID> = []
+        var asked: Set<UUID> = []
+        var totals: [Date: Double]?
+        for _ in 0..<3 {
+            asked = pending.ids
+            guard let found = await WaterHealth.present(asked) else { return false }
+            present = found
+            totals = await WaterHealth.dailyTotals(from: weekAgo)
+            if pending.ids.isSubset(of: asked) { break }
+        }
+        // The other device's latest drink may not have reached Health here yet.
+        let unsynced = pending.latestUnsynced(present: present)
+        guard apply(totals: totals, present: present, checked: asked) else { return false }
         if case .some(let last) = await WaterHealth.lastDrinkToday() {
-            // A watch drink Health hasn't synced yet may be later than Health's latest.
-            let unsynced = floor.map { calendar.isDateInToday($0.day) } == true ? lastDrink : nil
-            lastDrink = [last, unsynced].compactMap { $0 }.max()
+            lastDrink = [last, unsynced].compactMap { $0 }.filter { calendar.isDateInToday($0) }.max()
         }
         return true
     }
 
-    /// Takes in a Health read: nil (failed) changes nothing and returns false.
+    /// Takes in a Health read: nil (failed) changes nothing and returns false. `present` is which
+    /// of the other device's pending drinks Health here already has, of those `checked`.
     @discardableResult
-    func apply(totals: [Date: Double]?, now: Date = Date(), calendar: Calendar = .current) -> Bool {
+    func apply(totals: [Date: Double]?, present: Set<UUID> = [], checked: Set<UUID>? = nil,
+               now: Date = Date(), calendar: Calendar = .current) -> Bool {
         guard var totals else { return false }
         let today = calendar.startOfDay(for: now)
-        let todayTotal = floor?.total(healthMl: totals[today] ?? 0, now: now, calendar: calendar) ?? totals[today] ?? 0
+        let todayTotal = max(0, (totals[today] ?? 0) + pending.adjustment(present: present, now: now, calendar: calendar))
+        pending.prune(present: present, checked: checked, now: now, calendar: calendar)
         if todayTotal > 0 { totals[today] = todayTotal }
         weekTotals = totals
         todayMl = todayTotal
         return true
     }
 
-    /// A drink logged on the watch: counts here at once, before Health sync brings its sample.
-    func receiveFromWatch(_ logged: WaterLogged, now: Date = Date(), calendar: Calendar = .current) {
-        floor = WaterTodayFloor.after(logged, shownMl: todayMl, previous: floor, now: now, calendar: calendar)
-        guard calendar.isDate(logged.date, inSameDayAs: now) else { return }
+    /// A drink or Undo on the other device: counts here at once, before Health sync brings it.
+    /// Call `refresh()` after it, which settles it against Health.
+    func receive(_ logged: WaterLogged, now: Date = Date(), calendar: Calendar = .current) {
+        guard calendar.isDate(logged.date, inSameDayAs: now),
+              pending.receive(logged, now: now, calendar: calendar) else { return }
         todayMl = max(0, todayMl + Double(logged.ml))
         weekTotals[calendar.startOfDay(for: now)] = todayMl
         if logged.ml > 0 { lastDrink = logged.date }
@@ -151,7 +196,7 @@ final class WaterTracker: ObservableObject {
             return
         }
         undo = WaterUndo(sampleID: id, ml: size.ml, sizeName: size.name, loggedAt: now)
-        onChange?(WaterLogged(ml: size.ml, date: now))
+        onChange?(WaterLogged(ml: size.ml, date: now, id: id))
         await refresh()
     }
 
@@ -160,7 +205,7 @@ final class WaterTracker: ObservableObject {
         undo = nil
         todayMl = max(0, todayMl - Double(u.ml))
         await WaterHealth.delete(u.sampleID)
-        onChange?(WaterLogged(ml: -u.ml, date: Date()))
+        onChange?(u.message)
         await refresh()
     }
 

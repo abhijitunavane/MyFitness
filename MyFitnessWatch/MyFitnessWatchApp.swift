@@ -1,5 +1,6 @@
 import HealthKit
 import SwiftUI
+import WatchConnectivity
 import WatchKit
 
 /// The phone launches the watch app with a workout configuration when the player opens.
@@ -7,14 +8,42 @@ final class AppDelegate: NSObject, WKApplicationDelegate {
     func handle(_ workoutConfiguration: HKWorkoutConfiguration) {
         Task { @MainActor in await WorkoutManager.shared.start() }
     }
+
+    /// Also on a background launch: the phone's drinks then reach the water complication.
+    func applicationDidFinishLaunching() {
+        Task { @MainActor in
+            WatchSession.shared.activate()
+            WaterTracker.shared.onChange = { WatchSession.shared.send($0) }
+        }
+    }
+
+    /// The phone sent something (a drink) while the app wasn't running: take it in, let Health be
+    /// read and the complication redraw, then tell watchOS it's done.
+    func handle(_ backgroundTasks: Set<WKRefreshBackgroundTask>) {
+        for task in backgroundTasks {
+            guard let connectivity = task as? WKWatchConnectivityRefreshBackgroundTask else {
+                task.setTaskCompletedWithSnapshot(false)
+                continue
+            }
+            Task { @MainActor in
+                WatchSession.shared.activate()
+                for _ in 0..<20 where WCSession.default.activationState != .activated || WCSession.default.hasContentPending {
+                    try? await Task.sleep(for: .milliseconds(500))
+                }
+                await WaterTracker.shared.refresh()
+                connectivity.setTaskCompletedWithSnapshot(false)
+            }
+        }
+    }
 }
 
 @main
 struct MyFitnessWatchApp: App {
     @WKApplicationDelegateAdaptor private var appDelegate: AppDelegate
-    @StateObject private var session = WatchSession()
+    @StateObject private var session = WatchSession.shared
     @StateObject private var workout = WorkoutManager.shared
     @StateObject private var timer = WatchTimerRunner()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
@@ -33,6 +62,10 @@ struct MyFitnessWatchApp: App {
                 }
                 .onChange(of: session.snapshot) { _, snapshot in
                     workout.follow(snapshot, timeline: session.timeline)
+                }
+                // Back on screen: re-read today's water (Health sync may have brought the phone's drinks).
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active { Task { await WaterTracker.shared.refresh() } }
                 }
         }
     }

@@ -155,7 +155,7 @@ struct WaterTests {
 
     @Test func aDrinkLoggedOnTheWatchTellsThePhone() {
         let at = Date(timeIntervalSince1970: 1_234)
-        let logged = WaterLogged(ml: 750, date: at)
+        let logged = WaterLogged(ml: 750, date: at, id: UUID())
         #expect(WaterLogged(message: logged.message) == logged)
         #expect(WaterLogged(message: ["cueSpeech": true]) == nil)
     }
@@ -192,37 +192,111 @@ struct WaterTests {
         cal.date(from: DateComponents(year: 2026, month: 12, day: day, hour: h, minute: m))!
     }
 
-    @Test func aWatchDrinkCountsBeforeHealthHasSyncedIt() {
-        let now = Self.at(14, 58)
-        let floor = WaterTodayFloor.after(WaterLogged(ml: 750, date: now), shownMl: 1200, previous: nil, now: now, calendar: Self.cal)
-        // Health on the phone still says 1.2 L: the drink must count anyway.
-        #expect(floor?.total(healthMl: 1200, now: now, calendar: Self.cal) == 1950)
-        // Once Health has it (or more, from another app), Health wins.
-        #expect(floor?.total(healthMl: 1950, now: now, calendar: Self.cal) == 1950)
-        #expect(floor?.total(healthMl: 2200, now: now, calendar: Self.cal) == 2200)
+    private static let a = UUID(), b = UUID()
+
+    @Test func aDrinkCarriesItsSampleSoTheOtherDeviceCanFindIt() {
+        let logged = WaterLogged(ml: -250, date: Date(timeIntervalSince1970: 99), id: Self.a)
+        #expect(WaterLogged(message: logged.message) == logged)
     }
 
-    @Test func twoWatchDrinksBeforeSyncAddUp() {
-        let now = Self.at(10)
-        let first = WaterTodayFloor.after(WaterLogged(ml: 250, date: now), shownMl: 0, previous: nil, now: now, calendar: Self.cal)
-        let shown = first!.total(healthMl: 0, now: now, calendar: Self.cal)
-        let second = WaterTodayFloor.after(WaterLogged(ml: 750, date: now), shownMl: shown, previous: first, now: now, calendar: Self.cal)
-        #expect(second?.total(healthMl: 0, now: now, calendar: Self.cal) == 1000)
+    @Test func anotherDevicesDrinkCountsUntilHealthHereHasIt() {
+        var pending = WaterPending()
+        pending.receive(WaterLogged(ml: 750, date: Self.at(14, 58), id: Self.a), now: Self.at(14, 58), calendar: Self.cal)
+        // Health here hasn't synced it yet: it counts on top.
+        #expect(pending.adjustment(present: [], now: Self.at(15), calendar: Self.cal) == 750)
+        // Synced: Health has it, so it isn't counted twice.
+        #expect(pending.adjustment(present: [Self.a], now: Self.at(15), calendar: Self.cal) == 0)
+        pending.prune(present: [Self.a], now: Self.at(15), calendar: Self.cal)
+        #expect(pending.ids.isEmpty)
     }
 
-    @Test func aWatchFloorIsForgottenTheNextDay() {
-        let floor = WaterTodayFloor.after(WaterLogged(ml: 750, date: Self.at(22)), shownMl: 0, previous: nil, now: Self.at(22), calendar: Self.cal)
-        #expect(floor?.total(healthMl: 0, now: Self.at(8, day: 8), calendar: Self.cal) == 0)
+    @Test func anUndoOnTheOtherDeviceTakesItsDrinkAway() {
+        var pending = WaterPending()
+        pending.receive(WaterLogged(ml: 500, date: Self.at(9), id: Self.a), now: Self.at(9), calendar: Self.cal)
+        pending.receive(WaterLogged(ml: -500, date: Self.at(9, 1), id: Self.a), now: Self.at(9, 1), calendar: Self.cal)
+        #expect(pending.adjustment(present: [], now: Self.at(9, 2), calendar: Self.cal) == 0)
+        // An undo of a drink Health here already has: taken off until the deletion syncs.
+        pending.receive(WaterLogged(ml: -250, date: Self.at(9, 3), id: Self.b), now: Self.at(9, 3), calendar: Self.cal)
+        #expect(pending.adjustment(present: [Self.b], now: Self.at(9, 4), calendar: Self.cal) == -250)
+        pending.prune(present: [], now: Self.at(9, 5), calendar: Self.cal)
+        #expect(pending.ids.isEmpty)
     }
 
-    @Test func aDrinkFromAnotherDayOrAnUndoSetsNoFloor() {
-        let previous = WaterTodayFloor.after(WaterLogged(ml: 500, date: Self.at(9)), shownMl: 0, previous: nil, now: Self.at(9), calendar: Self.cal)
-        let old = WaterTodayFloor.after(WaterLogged(ml: 750, date: Self.at(22, day: 6)), shownMl: 500,
-                                        previous: previous, now: Self.at(9, 1), calendar: Self.cal)
-        #expect(old == previous)
-        let undone = WaterTodayFloor.after(WaterLogged(ml: -500, date: Self.at(9, 1)), shownMl: 500,
-                                           previous: previous, now: Self.at(9, 1), calendar: Self.cal)
-        #expect(undone == nil)
+    @Test func yesterdaysDrinksFromTheOtherDeviceDontCountToday() {
+        var pending = WaterPending()
+        pending.receive(WaterLogged(ml: 750, date: Self.at(22), id: Self.a), now: Self.at(22), calendar: Self.cal)
+        #expect(pending.adjustment(present: [], now: Self.at(8, day: 8), calendar: Self.cal) == 0)
+        pending.receive(WaterLogged(ml: 750, date: Self.at(22, day: 6), id: Self.b), now: Self.at(9), calendar: Self.cal)
+        #expect(!pending.ids.contains(Self.b))
+    }
+
+    private func receive(_ pending: inout WaterPending, _ logged: WaterLogged, now: Date, calendar: Calendar) -> Bool {
+        pending.receive(logged, now: now, calendar: calendar)
+    }
+
+    @Test func anUndoThatArrivesBeforeItsDrinkKeepsTheDrinkOut() {
+        // The drink was queued, the Undo went live and got there first; or the drink came twice.
+        var pending = WaterPending()
+        #expect(receive(&pending, WaterLogged(ml: -250, date: Self.at(9), id: Self.a), now: Self.at(9), calendar: Self.cal))
+        #expect(!receive(&pending, WaterLogged(ml: 250, date: Self.at(9), id: Self.a), now: Self.at(9), calendar: Self.cal))
+        pending.prune(present: [], now: Self.at(9, 1), calendar: Self.cal)
+        #expect(!receive(&pending, WaterLogged(ml: 250, date: Self.at(9), id: Self.a), now: Self.at(9, 2), calendar: Self.cal))
+        #expect(pending.adjustment(present: [], now: Self.at(9, 2), calendar: Self.cal) == 0)
+    }
+
+    @Test func theSameDrinkOrUndoTwiceCountsOnce() {
+        var pending = WaterPending()
+        #expect(receive(&pending, WaterLogged(ml: 250, date: Self.at(9), id: Self.a), now: Self.at(9), calendar: Self.cal))
+        #expect(!receive(&pending, WaterLogged(ml: 250, date: Self.at(9), id: Self.a), now: Self.at(9), calendar: Self.cal))
+        #expect(pending.adjustment(present: [], now: Self.at(9), calendar: Self.cal) == 250)
+        #expect(receive(&pending, WaterLogged(ml: -250, date: Self.at(9), id: Self.b), now: Self.at(9), calendar: Self.cal))
+        #expect(!receive(&pending, WaterLogged(ml: -250, date: Self.at(9), id: Self.b), now: Self.at(9), calendar: Self.cal))
+        #expect(pending.adjustment(present: [Self.b], now: Self.at(9), calendar: Self.cal) == 0)
+    }
+
+    @Test func anUndoThatArrivesDuringARefreshIsntForgotten() {
+        var pending = WaterPending()
+        // Health was asked about nothing; meanwhile an Undo arrives for a drink Health here has.
+        pending.receive(WaterLogged(ml: -250, date: Self.at(9), id: Self.a), now: Self.at(9), calendar: Self.cal)
+        pending.prune(present: [], checked: [], now: Self.at(9), calendar: Self.cal)
+        #expect(pending.adjustment(present: [Self.a], now: Self.at(9), calendar: Self.cal) == -250)
+    }
+
+    @Test func theOtherDevicesDrinksAreKeptWhenTheAppIsRelaunched() throws {
+        var pending = WaterPending()
+        pending.receive(WaterLogged(ml: 750, date: Self.at(9), id: Self.a), now: Self.at(9), calendar: Self.cal)
+        let copy = try JSONDecoder().decode(WaterPending.self, from: JSONEncoder().encode(pending))
+        #expect(copy == pending)
+    }
+
+    @MainActor @Test func aDuplicateMessageDoesntChangeTheTotal() {
+        let tracker = WaterTracker()
+        let today = Self.cal.startOfDay(for: Self.at(9))
+        _ = tracker.apply(totals: [today: 0], now: Self.at(9), calendar: Self.cal)
+        tracker.receive(WaterLogged(ml: 250, date: Self.at(9), id: Self.a), now: Self.at(9), calendar: Self.cal)
+        tracker.receive(WaterLogged(ml: 250, date: Self.at(9), id: Self.a), now: Self.at(9), calendar: Self.cal)
+        #expect(tracker.todayMl == 250)
+    }
+
+    @Test func anUndoCarriesTheDrinksOwnTime() {
+        let undo = WaterUndo(sampleID: Self.a, ml: 250, sizeName: "Glass", loggedAt: Self.at(23, 59))
+        #expect(undo.message == WaterLogged(ml: -250, date: Self.at(23, 59), id: Self.a))
+    }
+
+    @MainActor @Test func aDrinkHereStillCountsAfterOneFromTheOtherDevice() {
+        // The bug: a watch drink set a floor that swallowed the next drink logged on the phone.
+        let tracker = WaterTracker()
+        let today = Self.cal.startOfDay(for: Self.at(14))
+        _ = tracker.apply(totals: [today: 1000], now: Self.at(14), calendar: Self.cal)
+        tracker.receive(WaterLogged(ml: 250, date: Self.at(14, 1), id: Self.a), now: Self.at(14, 1), calendar: Self.cal)
+        #expect(tracker.todayMl == 1250)
+        // A phone drink of 250 is in Health here; the watch's isn't yet.
+        _ = tracker.apply(totals: [today: 1250], present: [], now: Self.at(14, 2), calendar: Self.cal)
+        #expect(tracker.todayMl == 1500)
+        // The watch's drink syncs: still 1.5 L, not counted twice.
+        _ = tracker.apply(totals: [today: 1500], present: [Self.a], now: Self.at(14, 3), calendar: Self.cal)
+        #expect(tracker.todayMl == 1500)
+        #expect(tracker.weekTotals[today] == 1500)
     }
 
     @MainActor @Test func aFailedHealthReadKeepsWhatWasShown() {
@@ -240,7 +314,7 @@ struct WaterTests {
         let tracker = WaterTracker()
         let today = Self.cal.startOfDay(for: Self.at(14))
         _ = tracker.apply(totals: [today: 1200], now: Self.at(14), calendar: Self.cal)
-        tracker.receiveFromWatch(WaterLogged(ml: 750, date: Self.at(14, 58)), now: Self.at(14, 58), calendar: Self.cal)
+        tracker.receive(WaterLogged(ml: 750, date: Self.at(14, 58), id: Self.a), now: Self.at(14, 58), calendar: Self.cal)
         #expect(tracker.todayMl == 1950)
         _ = tracker.apply(totals: [today: 1200], now: Self.at(14, 59), calendar: Self.cal)
         #expect(tracker.todayMl == 1950)

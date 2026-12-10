@@ -24,7 +24,12 @@ final class WaterReminders {
                 self?.refreshAndReschedule()
             }
             .store(in: &subscriptions)
-        WaterTracker.shared.onChange = { [weak self] logged in self?.drinkLogged(logged) }
+        // Every drink or Undo here also goes to the watch, wherever it was logged (Today, a
+        // reminder's button, the widget).
+        WaterTracker.shared.onChange = { [weak self] logged in
+            PhoneSession.shared.send(logged)
+            self?.drinkLogged(logged)
+        }
     }
 
     /// After a drink here or on the watch: it answers a snoozed reminder too.

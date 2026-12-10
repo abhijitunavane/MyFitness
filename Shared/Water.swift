@@ -342,50 +342,106 @@ struct WaterUndo: Equatable {
 
     func canUndo(at now: Date) -> Bool { now.timeIntervalSince(loggedAt) < Self.window }
 
+    /// Tells the other device: the drink's own time, so a late Undo after midnight is yesterday's.
+    var message: WaterLogged { WaterLogged(ml: -ml, date: loggedAt, id: sampleID) }
+
     /// For the button's countdown: 5, 4, … 1.
     func secondsLeft(at now: Date) -> Int { max(0, Int((Self.window - now.timeIntervalSince(loggedAt)).rounded(.up))) }
 }
 
-/// Sent by the watch after a drink, so the phone updates Today and its reminder.
+/// Sent to the other device (phone or watch) after a drink or an Undo here, so its Today, ring,
+/// complication and reminders update at once. `id` is the drink's Health sample: the other device
+/// counts it until its own Health has synced that sample (see `WaterPending`).
 struct WaterLogged: Equatable {
     let ml: Int
     let date: Date
+    let id: UUID?
 
     private static let mlKey = "waterLoggedMl"
     private static let dateKey = "waterLoggedAt"
+    private static let idKey = "waterLoggedID"
 
-    var message: [String: Any] { [Self.mlKey: ml, Self.dateKey: date.timeIntervalSince1970] }
+    var message: [String: Any] {
+        var m: [String: Any] = [Self.mlKey: ml, Self.dateKey: date.timeIntervalSince1970]
+        if let id { m[Self.idKey] = id.uuidString }
+        return m
+    }
 
-    init(ml: Int, date: Date) {
+    init(ml: Int, date: Date, id: UUID? = nil) {
         self.ml = ml
         self.date = date
+        self.id = id
     }
 
     init?(message: [String: Any]) {
         guard let ml = message[Self.mlKey] as? Int, let t = message[Self.dateKey] as? Double else { return nil }
-        self.init(ml: ml, date: Date(timeIntervalSince1970: t))
+        self.init(ml: ml, date: Date(timeIntervalSince1970: t),
+                  id: (message[Self.idKey] as? String).flatMap(UUID.init(uuidString:)))
     }
 }
 
-/// The least today's total can be on the phone after drinks the watch reported: the watch's
-/// samples reach the phone's Health store later (Health sync), so until they do, today's
-/// total is what was shown plus those drinks. Health wins once it catches up.
-struct WaterTodayFloor: Equatable {
-    let day: Date
-    let ml: Double
-
-    /// The floor after `logged` arrives from the watch. A drink for another day keeps `previous`;
-    /// an Undo (a negative amount) drops the floor, so the total follows Health again.
-    static func after(_ logged: WaterLogged, shownMl: Double, previous: WaterTodayFloor?,
-                      now: Date = Date(), calendar: Calendar = .current) -> WaterTodayFloor? {
-        guard calendar.isDate(logged.date, inSameDayAs: now) else { return previous }
-        guard logged.ml > 0 else { return nil }
-        return WaterTodayFloor(day: calendar.startOfDay(for: logged.date), ml: shownMl + Double(logged.ml))
+/// Today's drinks and Undos from the other device that Health here may not have yet (Health sync
+/// between iPhone and watch takes a while). Each is matched to Health by its sample's ID, so it
+/// counts exactly once: added while Health here lacks it, nothing once it's there. Drinks logged
+/// here are in Health here already, so they always count. Kept on the device, so a relaunch
+/// doesn't forget them.
+struct WaterPending: Codable, Equatable {
+    private struct Entry: Codable, Equatable {
+        let id: UUID
+        let ml: Int
+        let date: Date
+        /// An Undo there: the drink is taken off while Health here still has it.
+        let removed: Bool
     }
 
-    /// Today's total: Health's, but never below the floor on the floor's own day.
-    func total(healthMl: Double, now: Date = Date(), calendar: Calendar = .current) -> Double {
-        calendar.isDate(day, inSameDayAs: now) ? max(healthMl, ml) : healthMl
+    private var entries: [Entry] = []
+    /// Today's undone drinks, so a drink that arrives late or twice after its Undo stays out.
+    private var undone: [UUID: Date] = [:]
+
+    var ids: Set<UUID> { Set(entries.map(\.id)) }
+
+    /// Returns false if it changed nothing (another day, no ID, or already received).
+    @discardableResult
+    mutating func receive(_ logged: WaterLogged, now: Date = Date(), calendar: Calendar = .current) -> Bool {
+        guard let id = logged.id, calendar.isDate(logged.date, inSameDayAs: now), undone[id] == nil else { return false }
+        if logged.ml > 0 {
+            guard !entries.contains(where: { $0.id == id }) else { return false }
+            entries.append(Entry(id: id, ml: logged.ml, date: logged.date, removed: false))
+        } else {
+            undone[id] = logged.date
+            // Undone before it ever reached Health here: just forget it.
+            let wasPending = entries.contains { $0.id == id }
+            entries.removeAll { $0.id == id }
+            if !wasPending { entries.append(Entry(id: id, ml: -logged.ml, date: logged.date, removed: true)) }
+        }
+        return true
+    }
+
+    /// What to add to Health's total for today, given which of `ids` Health here has.
+    func adjustment(present: Set<UUID>, now: Date = Date(), calendar: Calendar = .current) -> Double {
+        entries.filter { calendar.isDate($0.date, inSameDayAs: now) }.reduce(0) { sum, e in
+            switch (e.removed, present.contains(e.id)) {
+            case (false, false): sum + Double(e.ml)
+            case (true, true): sum - Double(e.ml)
+            default: sum
+            }
+        }
+    }
+
+    /// The latest drink from the other device that Health here doesn't have yet.
+    func latestUnsynced(present: Set<UUID>) -> Date? {
+        entries.filter { !$0.removed && !present.contains($0.id) }.map(\.date).max()
+    }
+
+    /// Forgets what Health here has caught up with, and other days. Only entries in `checked` (the
+    /// IDs Health was asked about; nil for all) can be settled: one that came in meanwhile stays.
+    mutating func prune(present: Set<UUID>, checked: Set<UUID>? = nil, now: Date = Date(),
+                        calendar: Calendar = .current) {
+        entries.removeAll { e in
+            !calendar.isDate(e.date, inSameDayAs: now)
+                || (checked?.contains(e.id) ?? true) && e.removed != present.contains(e.id)
+        }
+        undone = undone.filter { calendar.isDate($0.value, inSameDayAs: now) }
     }
 }
 

@@ -7,6 +7,10 @@ private let log = Logger(subsystem: "com.abhicodes.myfitness.watchkitapp", categ
 /// The watch's side of WatchConnectivity: follows the phone's workout and sends Skip/Back/Pause.
 @MainActor
 final class WatchSession: NSObject, ObservableObject {
+    /// One for the app: the app delegate activates it at launch, also in the background, so a
+    /// drink logged on the phone reaches the water complication without opening the app.
+    static let shared = WatchSession()
+
     /// Where the phone's workout is; nil when no video workout is open on the phone.
     @Published private(set) var snapshot: WorkoutSnapshot?
     /// The bundled timeline for `snapshot`'s video; nil for a video the watch doesn't know.
@@ -73,17 +77,22 @@ final class WatchSession: NSObject, ObservableObject {
         log.info("Sent record of \(record.title, privacy: .public)")
     }
 
-    /// A drink logged here, so the phone's Today and reminder catch up. Live if the phone is
-    /// reachable (it wakes the phone app), queued otherwise.
+    /// Drinks logged before the session finished activating.
+    private var unsentWater: [WaterLogged] = []
+
+    /// A drink or Undo here, so the phone's Today, widget and reminder catch up. Always queued, and
+    /// live too if the phone is reachable (it wakes the phone app); the phone ignores the second copy.
     func send(_ water: WaterLogged) {
         let session = WCSession.default
-        guard session.activationState == .activated else { return }
+        guard session.activationState == .activated else {
+            unsentWater.append(water)
+            return
+        }
+        session.transferUserInfo(water.message)
         if session.isReachable {
-            session.sendMessage(water.message, replyHandler: nil) { _ in
-                WCSession.default.transferUserInfo(water.message)
+            session.sendMessage(water.message, replyHandler: nil) { error in
+                log.error("sendMessage (water) failed: \(error.localizedDescription, privacy: .public)")
             }
-        } else {
-            session.transferUserInfo(water.message)
         }
     }
 
@@ -138,6 +147,9 @@ extension WatchSession: WCSessionDelegate {
         Task { @MainActor in
             self.isReachable = reachable
             if let update { self.apply(update) }
+            let water = self.unsentWater
+            self.unsentWater = []
+            water.forEach(self.send)
         }
     }
 
@@ -146,7 +158,19 @@ extension WatchSession: WCSessionDelegate {
         Task { @MainActor in self.isReachable = reachable }
     }
 
+    /// A drink or Undo on the phone (Today, a reminder's button, the widget): counted at once,
+    /// before Health sync brings it here. Returns false if `info` isn't one.
+    nonisolated fileprivate static func receiveWater(_ info: [String: Any]) -> Bool {
+        guard let logged = WaterLogged(message: info) else { return false }
+        Task { @MainActor in
+            WaterTracker.shared.receive(logged)
+            await WaterTracker.shared.refresh()
+        }
+        return true
+    }
+
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        if Self.receiveWater(message) { return }
         // A live message means the phone is reachable, even if no reachability change was delivered.
         let reachable = session.isReachable
         guard let update = Self.update(from: message) else { return }
@@ -158,6 +182,7 @@ extension WatchSession: WCSessionDelegate {
 
     /// The phone's workouts (sent whenever its Library changes).
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
+        if Self.receiveWater(userInfo) { return }
         Self.receiveSharedState(userInfo)
     }
 

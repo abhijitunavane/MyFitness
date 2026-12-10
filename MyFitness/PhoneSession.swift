@@ -17,6 +17,8 @@ final class PhoneSession: NSObject {
     private var lastSent: WorkoutSnapshot?
     /// The last snapshot or "ended" message, kept so the shared lists can be re-sent alongside it.
     private var contextBase: [String: Any] = [:]
+    /// Drinks logged before the session finished activating (a reminder's button can launch the app).
+    private var unsentWater: [WaterLogged] = []
 
     func activate() {
         guard WCSession.isSupported() else { return }
@@ -56,6 +58,31 @@ final class PhoneSession: NSObject {
             transfer.cancel()
         }
         session.transferUserInfo(TimelineSet(WorkoutStore.shared.all).message)
+    }
+
+    /// A drink or Undo here (Today, a reminder's button, the widget), so the watch's ring and
+    /// complication catch up. Live if the watch app is open, queued otherwise.
+    func send(_ water: WaterLogged) {
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated else {
+            unsentWater.append(water)
+            return
+        }
+        guard session.isPaired, session.isWatchAppInstalled else { return }
+        // Always queued (the app may be suspended any moment after a reminder's button or the
+        // widget); a watch face with the water complication gets it at once, which also wakes the
+        // watch app to redraw it. The watch ignores the second copy.
+        if session.isComplicationEnabled, session.remainingComplicationUserInfoTransfers > 0 {
+            session.transferCurrentComplicationUserInfo(water.message)
+        } else {
+            session.transferUserInfo(water.message)
+        }
+        if session.isReachable {
+            session.sendMessage(water.message, replyHandler: nil) { error in
+                log.error("sendMessage (water) failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
     }
 
     /// Called often (every tick); only sends what `SnapshotThrottle` lets through.
@@ -111,6 +138,9 @@ extension PhoneSession: WCSessionDelegate {
         Task { @MainActor in
             self.syncSharedState()
             self.sendTimelines()
+            let water = self.unsentWater
+            self.unsentWater = []
+            water.forEach(self.send)
         }
     }
 
@@ -144,14 +174,14 @@ extension PhoneSession: WCSessionDelegate {
         return true
     }
 
-    /// A drink logged on the watch: update Today and take away today's reminder if on track.
+    /// A drink or Undo on the watch: update Today and take away today's reminder if on track.
     /// Returns false if `info` isn't one.
     @discardableResult
     nonisolated private func receiveWater(_ info: [String: Any]) -> Bool {
         guard let logged = WaterLogged(message: info) else { return false }
         Task { @MainActor in
             // Counted at once: the watch's Health sample reaches this phone later.
-            WaterTracker.shared.receiveFromWatch(logged)
+            WaterTracker.shared.receive(logged)
             WaterReminders.shared.drinkLogged(logged)
             WaterReminders.shared.refreshAndReschedule()
         }
