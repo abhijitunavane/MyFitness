@@ -3,7 +3,7 @@ import Foundation
 /// The log as three CSV files (workouts, exercises, body), for the copy kept in a folder the user
 /// picks (iCloud Drive › MyFitness), which a small MCP server on the Mac reads for Claude.
 enum DataExport {
-    static let exercisesHeader = "Date,Time,Workout,Number,Exercise,Avg heart rate,Peak heart rate,Dumbbells (kg)"
+    static let exercisesHeader = "Date,Time,Workout,Number,Exercise,Avg heart rate,Peak heart rate,Dumbbells (kg),Seconds,Planned seconds"
     static let bodyHeader = "Date,Measurement,Value,Unit"
 
     static func exercisesCSV(_ records: [WorkoutRecord], calendar: Calendar = .current) -> String {
@@ -12,7 +12,8 @@ enum DataExport {
         let rows = records.sorted { $0.start < $1.start }.flatMap { r in
             (r.exercises ?? []).map { e in
                 [date.string(from: r.start), time.string(from: r.start), quoted(r.title), String(e.exerciseNumber), quoted(e.name),
-                 whole(e.averageHeartRate), whole(e.peakHeartRate), e.kg.map(DumbbellWeight.number) ?? ""].joined(separator: ",")
+                 whole(e.averageHeartRate), whole(e.peakHeartRate), e.kg.map(DumbbellWeight.number) ?? "",
+                 whole(e.seconds), whole(e.plannedSeconds)].joined(separator: ",")
             }
         }
         return ([exercisesHeader] + rows).joined(separator: "\n") + "\n"

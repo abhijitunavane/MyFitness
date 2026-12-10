@@ -1,30 +1,57 @@
 import Foundation
 
 /// One exercise of a finished workout: heart rate from the watch, dumbbell weight from the phone's
-/// summary. Kept on `WorkoutRecord.exercises`, merged by exercise number.
+/// summary, how long it was done (for the muscle map). Kept on `WorkoutRecord.exercises`, merged by
+/// exercise number.
 struct ExerciseResult: Codable, Hashable {
     var name: String
     var exerciseNumber: Int
     var averageHeartRate: Double?
     var peakHeartRate: Double?
     var kg: Double?
+    /// Seconds the exercise was done (pauses left out); nil in records from before 10 Dec 2026.
+    var seconds: TimeInterval?
+    /// Its length in the plan.
+    var plannedSeconds: TimeInterval?
 
     init(name: String, exerciseNumber: Int, averageHeartRate: Double? = nil, peakHeartRate: Double? = nil,
-         kg: Double? = nil) {
+         kg: Double? = nil, seconds: TimeInterval? = nil, plannedSeconds: TimeInterval? = nil) {
         self.name = name
         self.exerciseNumber = exerciseNumber
         self.averageHeartRate = averageHeartRate
         self.peakHeartRate = peakHeartRate
         self.kg = kg
+        self.seconds = seconds
+        self.plannedSeconds = plannedSeconds
     }
 
-    /// `other`'s values win where it has them.
+    /// `other`'s values win where it has them; of two times the longer stands (the other device may
+    /// have joined late).
     func merging(_ other: ExerciseResult) -> ExerciseResult {
         var r = self
         r.averageHeartRate = other.averageHeartRate ?? averageHeartRate
         r.peakHeartRate = other.peakHeartRate ?? peakHeartRate
         r.kg = other.kg ?? kg
+        r.seconds = [seconds, other.seconds].compactMap { $0 }.max()
+        r.plannedSeconds = other.plannedSeconds ?? plannedSeconds
         return r
+    }
+
+    /// Each recorded exercise with its seconds and planned length, in exercise order. The time is capped
+    /// at the planned length: a clock that ran on while the phone was locked doesn't make 10 minutes of squats.
+    static func timed(_ segments: [RecordedSegment], timeline: WorkoutTimeline) -> [ExerciseResult] {
+        let planned = Dictionary(timeline.segments.filter { $0.kind == .work }.map { ($0.exerciseNumber, $0.duration) }) { a, _ in a }
+        var names: [Int: String] = [:]
+        var seconds: [Int: TimeInterval] = [:]
+        for s in segments {
+            names[s.exerciseNumber] = s.name
+            seconds[s.exerciseNumber, default: 0] += s.end.timeIntervalSince(s.start)
+        }
+        return seconds.keys.sorted().map { n in
+            let done = seconds[n] ?? 0
+            return ExerciseResult(name: names[n] ?? "", exerciseNumber: n, seconds: planned[n].map { min(done, $0) } ?? done,
+                                  plannedSeconds: planned[n])
+        }
     }
 
     /// Both lists by exercise number, in exercise order; nil when neither has any.
@@ -45,7 +72,8 @@ struct HeartRateTrack {
 
     mutating func add(_ bpm: Double, at date: Date) { samples.append((date, bpm)) }
 
-    func results(for segments: [RecordedSegment]) -> [ExerciseResult] {
+    /// Each exercise's heart rate and, given the timeline, its seconds and planned length.
+    func results(for segments: [RecordedSegment], timeline: WorkoutTimeline? = nil) -> [ExerciseResult] {
         var names: [Int: String] = [:]
         var readings: [Int: [Double]] = [:]
         for s in segments {
@@ -53,12 +81,14 @@ struct HeartRateTrack {
             let end = s.end.addingTimeInterval(Self.lag)
             readings[s.exerciseNumber, default: []] += samples.filter { $0.date >= s.start && $0.date <= end }.map(\.bpm)
         }
-        return readings.compactMap { n, bpms -> ExerciseResult? in
+        let heart = readings.compactMap { n, bpms -> ExerciseResult? in
             guard let peak = bpms.max() else { return nil }
             let avg = (bpms.reduce(0, +) / Double(bpms.count)).rounded()
             return ExerciseResult(name: names[n] ?? "", exerciseNumber: n, averageHeartRate: avg, peakHeartRate: peak.rounded())
         }
         .sorted { $0.exerciseNumber < $1.exerciseNumber }
+        guard let timeline else { return heart }
+        return ExerciseResult.merge(ExerciseResult.timed(segments, timeline: timeline), heart) ?? []
     }
 }
 
@@ -94,10 +124,13 @@ enum ExerciseWeights {
         list.map { var e = $0; e.kg = keepingAtZero.contains(e.exerciseNumber) ? 0 : kg; return e }
     }
 
-    /// Only the exercises the watch recorded as done, when it sent them.
+    /// Only the exercises recorded as done, when the phone or watch recorded them: at least half their
+    /// length, or with a heart rate from the watch.
     static func toSave(_ list: [ExerciseResult], done: [ExerciseResult]?) -> [ExerciseResult] {
         guard let done, !done.isEmpty else { return list }
-        let numbers = Set(done.map(\.exerciseNumber))
+        let numbers = Set(done.filter { e in
+            e.averageHeartRate != nil || (e.seconds ?? 0) >= (e.plannedSeconds ?? .infinity) / 2
+        }.map(\.exerciseNumber))
         return list.filter { numbers.contains($0.exerciseNumber) }
     }
 

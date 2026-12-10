@@ -77,6 +77,8 @@ struct PlayerView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .background else { return }
+            // The exercise stops here: the clock doesn't tick while away, so it isn't timed until the return.
+            recorder.update(segment: nil, isPlaying: false, at: Date())
             clock.enteredBackground()
             liveActivity?.freeze()
         }
@@ -111,9 +113,12 @@ struct PlayerView: View {
         logged = true
         let now = Date()
         recorder.finish(at: now)
-        let record = WorkoutRecord.video(id: workoutID, timeline: timeline, start: openedAt, end: now,
+        var record = WorkoutRecord.video(id: workoutID, timeline: timeline, start: openedAt, end: now,
                                        segments: recorder.completed)
         guard record.isWorthKeeping else { return }
+        // Each exercise's time, for the muscle map.
+        let timed = ExerciseResult.timed(recorder.completed, timeline: timeline)
+        if !timed.isEmpty { record.exercises = timed }
         WorkoutLog.shared.upsert(record)
         finished = record
     }

@@ -12,8 +12,8 @@ WORKOUTS = """Date,Time,Workout,Kind,Minutes,Exercises,Active kcal,Avg heart rat
 2026-12-05,08:00,Brisk walk,walk,50,,180,110,
 2026-12-08,07:00,"Standing HIIT, weights",video,34,36/36,320,136,4
 """
-EXERCISES = """Date,Time,Workout,Number,Exercise,Avg heart rate,Peak heart rate,Dumbbells (kg)
-2026-12-01,07:00,"Standing HIIT, weights",30,Thrusters,160,172,3
+EXERCISES = """Date,Time,Workout,Number,Exercise,Avg heart rate,Peak heart rate,Dumbbells (kg),Seconds,Planned seconds
+2026-12-01,07:00,"Standing HIIT, weights",30,Thrusters,160,172,3,48,50
 2026-12-01,07:00,"Standing HIIT, weights",4,Front Kicks,150,160,0
 2026-12-08,07:00,"Standing HIIT, weights",30,Thrusters,158,170,4
 """
@@ -48,6 +48,7 @@ class ServerTests(unittest.TestCase):
     def test_exercise_history(self):
         h = m.exercise_history(self.data, "thrusters")
         self.assertEqual([(r["date"], r["peak_heart_rate"], r["dumbbells_kg"]) for r in h], [("2026-12-01", 172, 3.0), ("2026-12-08", 170, 4.0)])
+        self.assertEqual([(r["seconds"], r["planned_seconds"]) for r in h], [(48, 50), (None, None)])
 
     def test_hardest_exercises(self):
         rows = m.hardest_exercises(self.data, days=28, today=date(2026, 12, 9))

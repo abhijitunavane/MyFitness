@@ -13,13 +13,14 @@ struct DataExportTests {
     @Test func oneRowPerExercise() {
         var r = WorkoutRecord(id: UUID(), kind: .video, videoID: "WxAkMuXERBE", title: "Standing HIIT, weights", start: start,
                               duration: 2000, exercisesDone: 2, exerciseCount: 36, activeEnergy: nil, averageHeartRate: nil, dumbbellKg: 5)
-        r.exercises = [ExerciseResult(name: "Squat + Pulse", exerciseNumber: 1, averageHeartRate: 140.4, peakHeartRate: 151, kg: 5),
+        r.exercises = [ExerciseResult(name: "Squat + Pulse", exerciseNumber: 1, averageHeartRate: 140.4, peakHeartRate: 151, kg: 5,
+                                      seconds: 48, plannedSeconds: 50),
                        ExerciseResult(name: "Front Kicks", exerciseNumber: 4, kg: 0)]
         let lines = DataExport.exercisesCSV([r], calendar: cal).split(separator: "\n").map(String.init)
         #expect(lines == [
-            "Date,Time,Workout,Number,Exercise,Avg heart rate,Peak heart rate,Dumbbells (kg)",
-            #"2026-12-09,07:05,"Standing HIIT, weights",1,Squat + Pulse,140,151,5"#,
-            #"2026-12-09,07:05,"Standing HIIT, weights",4,Front Kicks,,,0"#,
+            "Date,Time,Workout,Number,Exercise,Avg heart rate,Peak heart rate,Dumbbells (kg),Seconds,Planned seconds",
+            #"2026-12-09,07:05,"Standing HIIT, weights",1,Squat + Pulse,140,151,5,48,50"#,
+            #"2026-12-09,07:05,"Standing HIIT, weights",4,Front Kicks,,,0,,"#,
         ])
     }
 

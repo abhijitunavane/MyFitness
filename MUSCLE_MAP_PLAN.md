@@ -324,7 +324,8 @@ var plannedSeconds: TimeInterval?
   `seconds ≥ plannedSeconds / 2`, the same rule as `exercisesDone(_:)`, so the count and the map
   always agree (a test pins this). An entry with `seconds == nil` (kg only) counts for nothing.
 - **Partial work is weighted by time**, not counted as a full set: volume uses `seconds`.
-- `ExerciseResult.merging` takes `other.seconds ?? seconds`. The array already travels over
+- `ExerciseResult.merging` keeps the longer of the two times (the other device may have joined late);
+  each time is capped at the planned length, so a clock that ran on while locked can't win. The array already travels over
   WatchConnectivity with the record, so watch-only timer workouts count too.
 - **Old records** (no `seconds`): if the video has a timeline, *estimate* by taking its work
   segments minus "always skip", scaled by `exercisesDone / exerciseCount`. Mark the week as
@@ -794,7 +795,8 @@ Sizes: S ≈ a day, M ≈ 2–4 days, L ≈ a week+, XL ≈ 2 weeks+ (evenings, 
   an extra column of `name:seconds` pairs.
 - **Tests first:**
   - Codable round-trip; old JSON without the fields still decodes.
-  - `merging` keeps known seconds over nil.
+  - `merging` keeps known seconds over nil, and the longer of two.
+  - A time never exceeds the planned length (lock the phone, come back 10 minutes later).
   - The done entries agree with `exercisesDone(_:)`: a skipped exercise has no seconds or too few,
     and two pieces of one exercise sum.
 - **Risk:** the 2.5 / 3.1 code is fresh. Read `ExerciseResults.swift` and its tests first, and

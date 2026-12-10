@@ -61,7 +61,8 @@ class Data:
     def exercises(self) -> List[Dict[str, Any]]:
         return [{"date": r.get("Date", ""), "workout": r.get("Workout", ""), "number": _int(r.get("Number", "")), "exercise": r.get("Exercise", ""),
                  "avg_heart_rate": _int(r.get("Avg heart rate", "")), "peak_heart_rate": _int(r.get("Peak heart rate", "")),
-                 "dumbbells_kg": _num(r.get("Dumbbells (kg)", ""))} for r in self._rows("exercises.csv")]
+                 "dumbbells_kg": _num(r.get("Dumbbells (kg)", "")), "seconds": _int(r.get("Seconds", "")),
+                 "planned_seconds": _int(r.get("Planned seconds", ""))} for r in self._rows("exercises.csv")]
 
     def body(self) -> List[Dict[str, Any]]:
         return [{"date": r.get("Date", ""), "measurement": r.get("Measurement", ""), "value": _num(r.get("Value", "")), "unit": r.get("Unit", "")}

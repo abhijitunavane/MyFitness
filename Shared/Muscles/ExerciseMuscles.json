@@ -1,0 +1,1309 @@
+{
+ "Standing Jacks": {
+  "kind": "cardio",
+  "muscles": [
+   {
+    "id": "calves",
+    "w": 0.5
+   },
+   {
+    "id": "shoulders",
+    "w": 0.25
+   },
+   {
+    "id": "glutes",
+    "w": 0.25
+   }
+  ]
+ },
+ "4 Crunches + 4 Squat Pulses": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "abs",
+    "w": 1.0
+   },
+   {
+    "id": "quads",
+    "w": 1.0
+   },
+   {
+    "id": "glutes",
+    "w": 0.5
+   }
+  ]
+ },
+ "Squats": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "quads",
+    "w": 1.0
+   },
+   {
+    "id": "glutes",
+    "w": 1.0
+   },
+   {
+    "id": "hamstrings",
+    "w": 0.25
+   },
+   {
+    "id": "adductors",
+    "w": 0.25
+   }
+  ]
+ },
+ "Walk It Out": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "shoulders",
+    "w": 0.5
+   },
+   {
+    "id": "abs",
+    "w": 0.5
+   },
+   {
+    "id": "hamstrings",
+    "w": 0.25
+   }
+  ]
+ },
+ "Reach Up + Down": {
+  "kind": "cardio",
+  "muscles": [
+   {
+    "id": "quads",
+    "w": 0.5
+   },
+   {
+    "id": "glutes",
+    "w": 0.5
+   },
+   {
+    "id": "shoulders",
+    "w": 0.25
+   }
+  ]
+ },
+ "Plank Side Steps": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "shoulders",
+    "w": 1.0
+   },
+   {
+    "id": "abs",
+    "w": 1.0
+   },
+   {
+    "id": "chest",
+    "w": 0.25
+   },
+   {
+    "id": "triceps",
+    "w": 0.25
+   }
+  ]
+ },
+ "Push Up + Child's Pose": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "chest",
+    "w": 1.0
+   },
+   {
+    "id": "triceps",
+    "w": 0.5
+   },
+   {
+    "id": "shoulders",
+    "w": 0.5
+   },
+   {
+    "id": "abs",
+    "w": 0.25
+   }
+  ]
+ },
+ "Split Squat": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "quads",
+    "w": 1.0,
+    "sided": true
+   },
+   {
+    "id": "glutes",
+    "w": 1.0,
+    "sided": true
+   },
+   {
+    "id": "hamstrings",
+    "w": 0.25,
+    "sided": true
+   },
+   {
+    "id": "adductors",
+    "w": 0.25,
+    "sided": true
+   }
+  ]
+ },
+ "Step Back Burpee": {
+  "kind": "cardio",
+  "muscles": [
+   {
+    "id": "quads",
+    "w": 0.5
+   },
+   {
+    "id": "glutes",
+    "w": 0.5
+   },
+   {
+    "id": "chest",
+    "w": 0.5
+   },
+   {
+    "id": "shoulders",
+    "w": 0.5
+   },
+   {
+    "id": "abs",
+    "w": 0.25
+   }
+  ]
+ },
+ "Plank Toe Tap": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "abs",
+    "w": 1.0
+   },
+   {
+    "id": "shoulders",
+    "w": 0.5
+   },
+   {
+    "id": "obliques",
+    "w": 0.5
+   }
+  ]
+ },
+ "Squat + Crunch": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "quads",
+    "w": 1.0
+   },
+   {
+    "id": "glutes",
+    "w": 1.0
+   },
+   {
+    "id": "abs",
+    "w": 0.5
+   }
+  ]
+ },
+ "Slow Climbers": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "abs",
+    "w": 1.0
+   },
+   {
+    "id": "shoulders",
+    "w": 0.5
+   },
+   {
+    "id": "quads",
+    "w": 0.25
+   }
+  ]
+ },
+ "Squat + 3 sec hold": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "quads",
+    "w": 1.0
+   },
+   {
+    "id": "glutes",
+    "w": 1.0
+   },
+   {
+    "id": "adductors",
+    "w": 0.25
+   }
+  ]
+ },
+ "Shoulder Taps": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "abs",
+    "w": 1.0
+   },
+   {
+    "id": "shoulders",
+    "w": 0.5
+   },
+   {
+    "id": "obliques",
+    "w": 0.5
+   },
+   {
+    "id": "triceps",
+    "w": 0.25
+   }
+  ]
+ },
+ "Superman": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "lowerBack",
+    "w": 1.0
+   },
+   {
+    "id": "glutes",
+    "w": 0.5
+   },
+   {
+    "id": "upperBack",
+    "w": 0.5
+   },
+   {
+    "id": "hamstrings",
+    "w": 0.25
+   }
+  ]
+ },
+ "Push Ups": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "chest",
+    "w": 1.0
+   },
+   {
+    "id": "triceps",
+    "w": 0.5
+   },
+   {
+    "id": "shoulders",
+    "w": 0.5
+   },
+   {
+    "id": "abs",
+    "w": 0.25
+   }
+  ]
+ },
+ "Low Plank Leg Raises": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "glutes",
+    "w": 1.0
+   },
+   {
+    "id": "abs",
+    "w": 0.5
+   },
+   {
+    "id": "lowerBack",
+    "w": 0.25
+   }
+  ]
+ },
+ "Crunches": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "abs",
+    "w": 1.0
+   }
+  ]
+ },
+ "Lean Back Body Twists": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "obliques",
+    "w": 1.0
+   },
+   {
+    "id": "abs",
+    "w": 0.5
+   }
+  ]
+ },
+ "Reach + Knee Hug": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "abs",
+    "w": 1.0
+   }
+  ]
+ },
+ "Legs In Up Down": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "abs",
+    "w": 1.0
+   },
+   {
+    "id": "quads",
+    "w": 0.25
+   }
+  ]
+ },
+ "Ab Hold": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "abs",
+    "w": 1.0
+   }
+  ]
+ },
+ "1 Leg Glute Bridge": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "glutes",
+    "w": 1.0,
+    "sided": true
+   },
+   {
+    "id": "hamstrings",
+    "w": 0.5,
+    "sided": true
+   },
+   {
+    "id": "lowerBack",
+    "w": 0.25
+   }
+  ]
+ },
+ "1 Leg Glute Bridge Pulses": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "glutes",
+    "w": 1.0,
+    "sided": true
+   },
+   {
+    "id": "hamstrings",
+    "w": 0.5,
+    "sided": true
+   }
+  ]
+ },
+ "Step Back Burpee + 2 Punches": {
+  "kind": "cardio",
+  "muscles": [
+   {
+    "id": "quads",
+    "w": 0.5
+   },
+   {
+    "id": "glutes",
+    "w": 0.5
+   },
+   {
+    "id": "chest",
+    "w": 0.5
+   },
+   {
+    "id": "shoulders",
+    "w": 0.5
+   },
+   {
+    "id": "abs",
+    "w": 0.25
+   }
+  ]
+ },
+ "Leg Lift + Push Up": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "chest",
+    "w": 1.0
+   },
+   {
+    "id": "triceps",
+    "w": 0.5
+   },
+   {
+    "id": "shoulders",
+    "w": 0.5
+   },
+   {
+    "id": "glutes",
+    "w": 0.25,
+    "sided": true
+   },
+   {
+    "id": "abs",
+    "w": 0.25
+   }
+  ]
+ },
+ "Plank Front Back Walk": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "shoulders",
+    "w": 1.0
+   },
+   {
+    "id": "abs",
+    "w": 1.0
+   },
+   {
+    "id": "triceps",
+    "w": 0.25
+   }
+  ]
+ },
+ "Low Plank Dips": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "obliques",
+    "w": 1.0
+   },
+   {
+    "id": "abs",
+    "w": 0.5
+   }
+  ]
+ },
+ "Low Plank Hold": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "abs",
+    "w": 1.0
+   },
+   {
+    "id": "shoulders",
+    "w": 0.25
+   }
+  ]
+ },
+ "Child's Pose": {
+  "kind": "stretch",
+  "muscles": [
+   {
+    "id": "lowerBack",
+    "w": 1.0
+   },
+   {
+    "id": "upperBack",
+    "w": 1.0
+   }
+  ]
+ },
+ "Deep Lunge": {
+  "kind": "stretch",
+  "muscles": [
+   {
+    "id": "quads",
+    "w": 1.0,
+    "sided": true
+   },
+   {
+    "id": "glutes",
+    "w": 1.0,
+    "sided": true
+   }
+  ]
+ },
+ "Inhale Exhale": {
+  "kind": "none",
+  "muscles": []
+ },
+ "Squat + Pulse": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "quads",
+    "w": 1.0
+   },
+   {
+    "id": "glutes",
+    "w": 1.0
+   }
+  ]
+ },
+ "Standing Knee + Toe Tap": {
+  "kind": "cardio",
+  "muscles": [
+   {
+    "id": "abs",
+    "w": 0.5
+   },
+   {
+    "id": "quads",
+    "w": 0.25
+   },
+   {
+    "id": "calves",
+    "w": 0.25
+   }
+  ]
+ },
+ "Good Morning + Reverse Lunge": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "hamstrings",
+    "w": 1.0
+   },
+   {
+    "id": "glutes",
+    "w": 1.0
+   },
+   {
+    "id": "quads",
+    "w": 0.5
+   },
+   {
+    "id": "lowerBack",
+    "w": 0.5
+   }
+  ]
+ },
+ "Front Kicks": {
+  "kind": "cardio",
+  "muscles": [
+   {
+    "id": "quads",
+    "w": 0.5
+   },
+   {
+    "id": "abs",
+    "w": 0.5
+   }
+  ]
+ },
+ "Dumbbells to Floor Sumo Squats": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "quads",
+    "w": 1.0
+   },
+   {
+    "id": "glutes",
+    "w": 1.0
+   },
+   {
+    "id": "adductors",
+    "w": 1.0
+   }
+  ]
+ },
+ "Sumo Pulses": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "adductors",
+    "w": 1.0
+   },
+   {
+    "id": "glutes",
+    "w": 1.0
+   },
+   {
+    "id": "quads",
+    "w": 0.5
+   }
+  ]
+ },
+ "Romanian Deadlift + Row": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "hamstrings",
+    "w": 1.0
+   },
+   {
+    "id": "glutes",
+    "w": 1.0
+   },
+   {
+    "id": "upperBack",
+    "w": 1.0
+   },
+   {
+    "id": "lowerBack",
+    "w": 0.5
+   },
+   {
+    "id": "biceps",
+    "w": 0.5
+   }
+  ]
+ },
+ "One Arm Thruster": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "quads",
+    "w": 1.0
+   },
+   {
+    "id": "glutes",
+    "w": 0.5
+   },
+   {
+    "id": "shoulders",
+    "w": 1.0,
+    "sided": true
+   },
+   {
+    "id": "triceps",
+    "w": 0.5,
+    "sided": true
+   }
+  ]
+ },
+ "Romanian Deadlift + Reverse Lunge": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "hamstrings",
+    "w": 1.0
+   },
+   {
+    "id": "glutes",
+    "w": 1.0
+   },
+   {
+    "id": "quads",
+    "w": 0.5
+   },
+   {
+    "id": "lowerBack",
+    "w": 0.5
+   }
+  ]
+ },
+ "Dumbbell Overhead Swing": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "shoulders",
+    "w": 1.0
+   },
+   {
+    "id": "glutes",
+    "w": 0.5
+   },
+   {
+    "id": "abs",
+    "w": 0.5
+   },
+   {
+    "id": "upperBack",
+    "w": 0.25
+   }
+  ]
+ },
+ "Dumbbell Row + 3 sec hold": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "upperBack",
+    "w": 1.0
+   },
+   {
+    "id": "biceps",
+    "w": 0.5
+   },
+   {
+    "id": "traps",
+    "w": 0.5
+   },
+   {
+    "id": "forearms",
+    "w": 0.25
+   }
+  ]
+ },
+ "Alternating Shoulder Press": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "shoulders",
+    "w": 1.0
+   },
+   {
+    "id": "triceps",
+    "w": 0.5
+   },
+   {
+    "id": "abs",
+    "w": 0.25
+   }
+  ]
+ },
+ "Gorilla Row": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "upperBack",
+    "w": 1.0
+   },
+   {
+    "id": "biceps",
+    "w": 0.5
+   },
+   {
+    "id": "lowerBack",
+    "w": 0.25
+   },
+   {
+    "id": "hamstrings",
+    "w": 0.25
+   },
+   {
+    "id": "glutes",
+    "w": 0.25
+   }
+  ]
+ },
+ "Overhead Hold March": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "shoulders",
+    "w": 1.0
+   },
+   {
+    "id": "abs",
+    "w": 1.0
+   },
+   {
+    "id": "traps",
+    "w": 0.5
+   },
+   {
+    "id": "quads",
+    "w": 0.25
+   }
+  ]
+ },
+ "Dumbbell Swings": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "glutes",
+    "w": 1.0
+   },
+   {
+    "id": "hamstrings",
+    "w": 1.0
+   },
+   {
+    "id": "lowerBack",
+    "w": 0.5
+   },
+   {
+    "id": "shoulders",
+    "w": 0.25
+   }
+  ]
+ },
+ "Tricep Extensions": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "triceps",
+    "w": 1.0
+   }
+  ]
+ },
+ "Reverse Lunge + Curl": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "quads",
+    "w": 1.0
+   },
+   {
+    "id": "glutes",
+    "w": 1.0
+   },
+   {
+    "id": "biceps",
+    "w": 1.0
+   }
+  ]
+ },
+ "Curl + Press": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "biceps",
+    "w": 1.0
+   },
+   {
+    "id": "shoulders",
+    "w": 1.0
+   },
+   {
+    "id": "triceps",
+    "w": 0.5
+   }
+  ]
+ },
+ "Squat + 2 x Press": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "quads",
+    "w": 1.0
+   },
+   {
+    "id": "glutes",
+    "w": 1.0
+   },
+   {
+    "id": "shoulders",
+    "w": 1.0
+   },
+   {
+    "id": "triceps",
+    "w": 0.5
+   }
+  ]
+ },
+ "Goblet Squat + Pulse": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "quads",
+    "w": 1.0
+   },
+   {
+    "id": "glutes",
+    "w": 1.0
+   },
+   {
+    "id": "adductors",
+    "w": 0.25
+   },
+   {
+    "id": "abs",
+    "w": 0.25
+   }
+  ]
+ },
+ "Goblet Duck Walk": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "quads",
+    "w": 1.0
+   },
+   {
+    "id": "glutes",
+    "w": 1.0
+   },
+   {
+    "id": "adductors",
+    "w": 0.5
+   }
+  ]
+ },
+ "Goblet Side Squats": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "quads",
+    "w": 1.0,
+    "sided": true
+   },
+   {
+    "id": "glutes",
+    "w": 1.0,
+    "sided": true
+   },
+   {
+    "id": "adductors",
+    "w": 1.0,
+    "sided": true
+   }
+  ]
+ },
+ "Arnold Press": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "shoulders",
+    "w": 1.0
+   },
+   {
+    "id": "triceps",
+    "w": 0.5
+   }
+  ]
+ },
+ "Shoulder Press Pulses": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "shoulders",
+    "w": 1.0
+   },
+   {
+    "id": "triceps",
+    "w": 0.5
+   }
+  ]
+ },
+ "Thrusters": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "quads",
+    "w": 1.0
+   },
+   {
+    "id": "glutes",
+    "w": 1.0
+   },
+   {
+    "id": "shoulders",
+    "w": 1.0
+   },
+   {
+    "id": "triceps",
+    "w": 0.5
+   }
+  ]
+ },
+ "Quad Stretch": {
+  "kind": "stretch",
+  "muscles": [
+   {
+    "id": "quads",
+    "w": 1.0,
+    "sided": true
+   }
+  ]
+ },
+ "Wide Leg Side Swing": {
+  "kind": "stretch",
+  "muscles": [
+   {
+    "id": "adductors",
+    "w": 1.0
+   }
+  ]
+ },
+ "Chest Opener + Forward Fold": {
+  "kind": "stretch",
+  "muscles": [
+   {
+    "id": "chest",
+    "w": 1.0
+   },
+   {
+    "id": "hamstrings",
+    "w": 1.0
+   }
+  ]
+ },
+ "Hamstring Calf Stretch": {
+  "kind": "stretch",
+  "muscles": [
+   {
+    "id": "hamstrings",
+    "w": 1.0,
+    "sided": true
+   },
+   {
+    "id": "calves",
+    "w": 1.0,
+    "sided": true
+   }
+  ]
+ },
+ "Chest Press": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "chest",
+    "w": 1.0
+   },
+   {
+    "id": "triceps",
+    "w": 0.5
+   },
+   {
+    "id": "shoulders",
+    "w": 0.5
+   }
+  ]
+ },
+ "Suitcase Squat": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "quads",
+    "w": 1.0
+   },
+   {
+    "id": "glutes",
+    "w": 1.0
+   },
+   {
+    "id": "forearms",
+    "w": 0.5
+   },
+   {
+    "id": "traps",
+    "w": 0.25
+   }
+  ]
+ },
+ "Slow Lower Goblet Squat": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "quads",
+    "w": 1.0
+   },
+   {
+    "id": "glutes",
+    "w": 1.0
+   },
+   {
+    "id": "adductors",
+    "w": 0.25
+   }
+  ]
+ },
+ "1/2 Rep Squats": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "quads",
+    "w": 1.0
+   },
+   {
+    "id": "glutes",
+    "w": 0.5
+   }
+  ]
+ },
+ "Renegade Row": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "upperBack",
+    "w": 1.0,
+    "sided": true
+   },
+   {
+    "id": "biceps",
+    "w": 0.5,
+    "sided": true
+   },
+   {
+    "id": "abs",
+    "w": 1.0
+   },
+   {
+    "id": "obliques",
+    "w": 0.5
+   },
+   {
+    "id": "shoulders",
+    "w": 0.25
+   }
+  ]
+ },
+ "Alternating Renegade Row": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "upperBack",
+    "w": 1.0
+   },
+   {
+    "id": "biceps",
+    "w": 0.5
+   },
+   {
+    "id": "abs",
+    "w": 1.0
+   },
+   {
+    "id": "obliques",
+    "w": 0.5
+   },
+   {
+    "id": "shoulders",
+    "w": 0.25
+   }
+  ]
+ },
+ "Static Lunge": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "quads",
+    "w": 1.0,
+    "sided": true
+   },
+   {
+    "id": "glutes",
+    "w": 1.0,
+    "sided": true
+   },
+   {
+    "id": "hamstrings",
+    "w": 0.25,
+    "sided": true
+   }
+  ]
+ },
+ "Forward Lean Lunge": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "glutes",
+    "w": 1.0,
+    "sided": true
+   },
+   {
+    "id": "quads",
+    "w": 1.0,
+    "sided": true
+   },
+   {
+    "id": "hamstrings",
+    "w": 0.5,
+    "sided": true
+   }
+  ]
+ },
+ "Shoulder Press": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "shoulders",
+    "w": 1.0
+   },
+   {
+    "id": "triceps",
+    "w": 0.5
+   }
+  ]
+ },
+ "Push Press": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "shoulders",
+    "w": 1.0
+   },
+   {
+    "id": "triceps",
+    "w": 0.5
+   },
+   {
+    "id": "quads",
+    "w": 0.5
+   }
+  ]
+ },
+ "Slow RDL": {
+  "kind": "work",
+  "muscles": [
+   {
+    "id": "hamstrings",
+    "w": 1.0
+   },
+   {
+    "id": "glutes",
+    "w": 1.0
+   },
+   {
+    "id": "lowerBack",
+    "w": 0.5
+   },
+   {
+    "id": "forearms",
+    "w": 0.25
+   }
+  ]
+ },
+ "Maker": {
+  "kind": "cardio",
+  "muscles": [
+   {
+    "id": "shoulders",
+    "w": 1.0
+   },
+   {
+    "id": "quads",
+    "w": 1.0
+   },
+   {
+    "id": "glutes",
+    "w": 1.0
+   },
+   {
+    "id": "chest",
+    "w": 0.5
+   },
+   {
+    "id": "upperBack",
+    "w": 0.5
+   },
+   {
+    "id": "triceps",
+    "w": 0.5
+   },
+   {
+    "id": "abs",
+    "w": 0.5
+   }
+  ]
+ },
+ "Alternating Chest Press": {
+  "sameAs": "Chest Press"
+ },
+ "Deadstop Chest Press": {
+  "sameAs": "Chest Press"
+ },
+ "RDL + Pause at Bottom": {
+  "sameAs": "Slow RDL"
+ },
+ "1/2 Rep RDL": {
+  "sameAs": "Slow RDL"
+ }
+}

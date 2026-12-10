@@ -255,7 +255,7 @@ final class WorkoutManager: NSObject, ObservableObject {
         }
         if let workout { record.duration = workout.duration }      // without the paused time
         if record.kind != .walk {
-            let results = heartRates.results(for: recorder.completed)
+            let results = heartRates.results(for: recorder.completed, timeline: timeline)
             if !results.isEmpty { record.exercises = results }
         }
         let bpm = HKUnit.count().unitDivided(by: .minute())
