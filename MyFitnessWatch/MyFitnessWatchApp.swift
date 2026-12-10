@@ -65,7 +65,9 @@ struct MyFitnessWatchApp: App {
                 }
                 // Back on screen: re-read today's water (Health sync may have brought the phone's drinks).
                 .onChange(of: scenePhase) { _, phase in
-                    if phase == .active { Task { await WaterTracker.shared.refresh() } }
+                    guard phase == .active else { return }
+                    Task { await WaterTracker.shared.refresh() }
+                    session.catchUpWater()
                 }
         }
     }

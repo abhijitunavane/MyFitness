@@ -397,6 +397,21 @@ struct WaterPending: Codable, Equatable {
     private var entries: [Entry] = []
     /// Today's undone drinks, so a drink that arrives late or twice after its Undo stays out.
     private var undone: [UUID: Date] = [:]
+    /// Today's drinks already received, so one sent again (a catch-up batch) after Health here has
+    /// it and it was forgotten isn't counted a second time.
+    private var seen: [UUID: Date] = [:]
+
+    init() {}
+
+    private enum CodingKeys: String, CodingKey { case entries, undone, seen }
+
+    /// `seen` is new: a list saved before it still loads.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        entries = try c.decode([Entry].self, forKey: .entries)
+        undone = try c.decode([UUID: Date].self, forKey: .undone)
+        seen = try c.decodeIfPresent([UUID: Date].self, forKey: .seen) ?? [:]
+    }
 
     var ids: Set<UUID> { Set(entries.map(\.id)) }
 
@@ -405,7 +420,8 @@ struct WaterPending: Codable, Equatable {
     mutating func receive(_ logged: WaterLogged, now: Date = Date(), calendar: Calendar = .current) -> Bool {
         guard let id = logged.id, calendar.isDate(logged.date, inSameDayAs: now), undone[id] == nil else { return false }
         if logged.ml > 0 {
-            guard !entries.contains(where: { $0.id == id }) else { return false }
+            guard seen[id] == nil, !entries.contains(where: { $0.id == id }) else { return false }
+            seen[id] = logged.date
             entries.append(Entry(id: id, ml: logged.ml, date: logged.date, removed: false))
         } else {
             undone[id] = logged.date
@@ -442,6 +458,7 @@ struct WaterPending: Codable, Equatable {
                 || (checked?.contains(e.id) ?? true) && e.removed != present.contains(e.id)
         }
         undone = undone.filter { calendar.isDate($0.value, inSameDayAs: now) }
+        seen = seen.filter { calendar.isDate($0.value, inSameDayAs: now) }
     }
 }
 
@@ -470,5 +487,78 @@ final class WaterSettings: ObservableObject {
     /// Takes the phone's settings from a watch message, if it has them.
     func apply(message: [String: Any]) {
         if let plan = WaterPlan(message: message), plan != self.plan { self.plan = plan }
+    }
+}
+
+/// Today's drinks and Undos sent from this device. A single live message only gets through while
+/// the other app is in front and awake; otherwise it waits in a queue for minutes. So the whole
+/// day's list is sent again, as one batch, when the other app comes to the front. The other device
+/// counts each drink once (`WaterPending` matches them by sample ID).
+struct WaterJournal: Codable, Equatable {
+    private struct Entry: Codable, Equatable {
+        let ml: Int
+        let date: Date
+        let id: UUID
+    }
+
+    private var entries: [Entry] = []
+
+    /// Adds a drink or Undo (only one with a Health sample ID counts) and forgets other days.
+    mutating func record(_ logged: WaterLogged, now: Date = Date(), calendar: Calendar = .current) {
+        entries.removeAll { !calendar.isDate($0.date, inSameDayAs: now) }
+        guard let id = logged.id, calendar.isDate(logged.date, inSameDayAs: now) else { return }
+        let entry = Entry(ml: logged.ml, date: logged.date, id: id)
+        if !entries.contains(entry) { entries.append(entry) }
+    }
+
+    /// Today's, in the order they happened here.
+    func today(now: Date = Date(), calendar: Calendar = .current) -> [WaterLogged] {
+        entries.filter { calendar.isDate($0.date, inSameDayAs: now) }.map { WaterLogged(ml: $0.ml, date: $0.date, id: $0.id) }
+    }
+
+    private static let storeKey = "water.journal"
+
+    /// Kept across relaunches (a request can wake the app in the background).
+    static func load(_ defaults: UserDefaults = .standard) -> WaterJournal {
+        defaults.data(forKey: storeKey).flatMap { try? JSONDecoder().decode(WaterJournal.self, from: $0) } ?? WaterJournal()
+    }
+
+    func save(_ defaults: UserDefaults = .standard) {
+        defaults.set(try? JSONEncoder().encode(self), forKey: Self.storeKey)
+    }
+
+    private static let batchKey = "waterBatch"
+    private static let requestKey = "waterBatchRequest"
+
+    /// Asks the other device for its batch (the watch asks as it comes to the front).
+    static let request: [String: Any] = [requestKey: true]
+    static func isRequest(_ message: [String: Any]) -> Bool { message[requestKey] as? Bool == true }
+
+    static func batchMessage(_ drinks: [WaterLogged]) -> [String: Any] { [batchKey: drinks.map(\.message)] }
+
+    /// Nil if `message` isn't a batch.
+    static func batch(from message: [String: Any]) -> [WaterLogged]? {
+        guard let list = message[batchKey] as? [[String: Any]] else { return nil }
+        return list.compactMap(WaterLogged.init(message:))
+    }
+}
+
+/// Swiping the Undo toast away, like a notification: down or to either side. Up only stretches a
+/// little and springs back.
+enum ToastSwipe {
+    static let downDistance: CGFloat = 40
+    static let sideDistance: CGFloat = 90
+    /// A flick: where the drag would carry on to.
+    static let flickDistance: CGFloat = 120
+
+    static func dismisses(translation: CGSize, predictedEnd: CGSize) -> Bool {
+        translation.height >= downDistance || abs(translation.width) >= sideDistance
+            || predictedEnd.height >= flickDistance || abs(predictedEnd.width) >= flickDistance * 1.5
+    }
+
+    /// Where the toast sits under the finger.
+    static func offset(for translation: CGSize) -> CGSize {
+        let height = translation.height >= 0 ? translation.height : -(sqrt(-translation.height) * 1.5)
+        return CGSize(width: translation.width, height: height)
     }
 }

@@ -98,6 +98,10 @@ struct WaterUndoToast: View {
                 .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Theme.water.opacity(0.55), lineWidth: 1))
                 .shadow(color: .black.opacity(0.8), radius: 20, y: 10)
                 .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
+                // Swipe it away like a notification, down or sideways; the drink stays saved. Each
+                // drink's toast has its own drag, so a new one never starts where the last was swiped to.
+                .modifier(SwipeAway { tracker.dismissUndo() })
+                .id(undo.sampleID)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             } else {
                 Color.clear.frame(height: 0)
@@ -105,5 +109,30 @@ struct WaterUndoToast: View {
             }
         }
         .animation(.easeOut(duration: 0.25), value: tracker.undo)
+    }
+}
+
+/// Follows the finger and, past `ToastSwipe`'s distances, calls `dismiss`; otherwise springs back.
+private struct SwipeAway: ViewModifier {
+    let dismiss: () -> Void
+    @State private var drag: CGSize = .zero
+
+    func body(content: Content) -> some View {
+        content
+            .offset(ToastSwipe.offset(for: drag))
+            .opacity(1 - min(0.6, Double(max(drag.height, abs(drag.width))) / 250))
+            .gesture(
+                DragGesture(minimumDistance: 8)
+                    .onChanged { drag = $0.translation }
+                    .onEnded { value in
+                        if ToastSwipe.dismisses(translation: value.translation, predictedEnd: value.predictedEndTranslation) {
+                            // Leaves from where the finger let go.
+                            withAnimation(.easeOut(duration: 0.2)) { dismiss() }
+                        } else {
+                            withAnimation(.spring(duration: 0.3)) { drag = .zero }
+                        }
+                    }
+            )
+            .accessibilityAction(named: "Dismiss") { dismiss() }
     }
 }

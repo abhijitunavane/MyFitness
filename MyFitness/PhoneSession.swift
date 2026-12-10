@@ -20,6 +20,10 @@ final class PhoneSession: NSObject {
     private var contextBase: [String: Any] = [:]
     /// Drinks logged before the session finished activating (a reminder's button can launch the app).
     private var unsentWater: [WaterLogged] = []
+    /// Today's drinks and Undos sent from here, sent again as the watch app comes to the front.
+    private var waterJournal = WaterJournal.load() {
+        didSet { waterJournal.save() }
+    }
 
     func activate() {
         guard WCSession.isSupported() else { return }
@@ -69,6 +73,7 @@ final class PhoneSession: NSObject {
     /// complication catch up. Live if the watch app is open, queued otherwise.
     func send(_ water: WaterLogged) {
         guard WCSession.isSupported() else { return }
+        waterJournal.record(water)
         let session = WCSession.default
         guard session.activationState == .activated else {
             unsentWater.append(water)
@@ -87,6 +92,18 @@ final class PhoneSession: NSObject {
             session.sendMessage(water.message, replyHandler: nil) { error in
                 log.error("sendMessage (water) failed: \(error.localizedDescription, privacy: .public)")
             }
+        }
+    }
+
+    /// Today's drinks and Undos from here, all at once: the watch app has just come to the front,
+    /// and a single drink sent while it was asleep may still be waiting in WatchConnectivity's queue.
+    func sendWaterBatch() {
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        let drinks = waterJournal.today()
+        guard !drinks.isEmpty, session.activationState == .activated, session.isReachable else { return }
+        session.sendMessage(WaterJournal.batchMessage(drinks), replyHandler: nil) { error in
+            log.error("sendMessage (water batch) failed: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -159,7 +176,10 @@ extension PhoneSession: WCSessionDelegate {
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
         // The watch app just opened: make sure it gets the current state at once.
         guard session.isReachable else { return }
-        Task { @MainActor in self.lastSent = nil }
+        Task { @MainActor in
+            self.lastSent = nil
+            self.sendWaterBatch()
+        }
     }
 
     /// The watch's numbers for a finished workout (and a weight picked on the watch), queued by
@@ -183,11 +203,13 @@ extension PhoneSession: WCSessionDelegate {
     /// Returns false if `info` isn't one.
     @discardableResult
     nonisolated private func receiveWater(_ info: [String: Any]) -> Bool {
-        guard let logged = WaterLogged(message: info) else { return false }
+        guard let drinks = WaterLogged(message: info).map({ [$0] }) ?? WaterJournal.batch(from: info) else { return false }
         Task { @MainActor in
             // Counted at once: the watch's Health sample reaches this phone later.
-            WaterTracker.shared.receive(logged)
-            WaterReminders.shared.drinkLogged(logged)
+            // Only new ones: a re-sent morning drink mustn't cancel a reminder snoozed since.
+            let new = drinks.filter { WaterTracker.shared.receive($0) }
+            guard !new.isEmpty else { return }
+            for logged in new { WaterReminders.shared.drinkLogged(logged) }
             WaterReminders.shared.refreshAndReschedule()
         }
         return true
@@ -206,6 +228,17 @@ extension PhoneSession: WCSessionDelegate {
             log.upsert(record)
         }
         return true
+    }
+
+    /// The watch app came to the front and asks for today's drinks from here.
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any],
+                             replyHandler: @escaping ([String: Any]) -> Void) {
+        guard WaterJournal.isRequest(message) else {
+            replyHandler([:])
+            self.session(session, didReceiveMessage: message)
+            return
+        }
+        Task { @MainActor in replyHandler(WaterJournal.batchMessage(self.waterJournal.today())) }
     }
 
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {

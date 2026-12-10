@@ -178,12 +178,15 @@ final class WaterTracker: ObservableObject {
 
     /// A drink or Undo on the other device: counts here at once, before Health sync brings it.
     /// Call `refresh()` after it, which settles it against Health.
-    func receive(_ logged: WaterLogged, now: Date = Date(), calendar: Calendar = .current) {
+    /// Returns false if it was already counted (sent again in a catch-up batch) or isn't today's.
+    @discardableResult
+    func receive(_ logged: WaterLogged, now: Date = Date(), calendar: Calendar = .current) -> Bool {
         guard calendar.isDate(logged.date, inSameDayAs: now),
-              pending.receive(logged, now: now, calendar: calendar) else { return }
+              pending.receive(logged, now: now, calendar: calendar) else { return false }
         todayMl = max(0, todayMl + Double(logged.ml))
         weekTotals[calendar.startOfDay(for: now)] = todayMl
         if logged.ml > 0 { lastDrink = logged.date }
+        return true
     }
 
     /// Saves one drink of `size` to Health. Shows at once; Health confirms it.
@@ -208,6 +211,9 @@ final class WaterTracker: ObservableObject {
         onChange?(u.message)
         await refresh()
     }
+
+    /// The toast was swiped away: the drink stays, only the chance to undo it goes.
+    func dismissUndo() { undo = nil }
 
     /// Hides the Undo button once its time is up.
     func expireUndo(at now: Date = Date()) {

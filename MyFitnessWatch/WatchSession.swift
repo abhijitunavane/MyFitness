@@ -1,5 +1,6 @@
 import OSLog
 import WatchConnectivity
+import WatchKit
 import WidgetKit
 
 private let log = Logger(subsystem: "com.abhicodes.myfitness.watchkitapp", category: "watch-sync")
@@ -79,10 +80,32 @@ final class WatchSession: NSObject, ObservableObject {
 
     /// Drinks logged before the session finished activating.
     private var unsentWater: [WaterLogged] = []
+    /// Today's drinks and Undos sent from here, sent again as the phone becomes reachable.
+    private var waterJournal = WaterJournal.load() {
+        didSet { waterJournal.save() }
+    }
+
+    /// Coming to the front: asks the phone for today's drinks from there (one sent while this app
+    /// was asleep may still be queued), and sends ours the same way.
+    func catchUpWater() {
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isReachable else { return }
+        session.sendMessage(WaterJournal.request, replyHandler: { reply in
+            _ = Self.receiveWater(reply)
+        }, errorHandler: { error in
+            log.error("sendMessage (water request) failed: \(error.localizedDescription, privacy: .public)")
+        })
+        let drinks = waterJournal.today()
+        guard !drinks.isEmpty else { return }
+        session.sendMessage(WaterJournal.batchMessage(drinks), replyHandler: nil) { error in
+            log.error("sendMessage (water batch) failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
 
     /// A drink or Undo here, so the phone's Today, widget and reminder catch up. Always queued, and
     /// live too if the phone is reachable (it wakes the phone app); the phone ignores the second copy.
     func send(_ water: WaterLogged) {
+        waterJournal.record(water)
         let session = WCSession.default
         guard session.activationState == .activated else {
             unsentWater.append(water)
@@ -154,20 +177,25 @@ extension WatchSession: WCSessionDelegate {
             let water = self.unsentWater
             self.unsentWater = []
             water.forEach(self.send)
+            // Not on a background wake (a complication update): only when the app is in front.
+            if WKApplication.shared().applicationState == .active { self.catchUpWater() }
         }
     }
 
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
         let reachable = session.isReachable
-        Task { @MainActor in self.isReachable = reachable }
+        Task { @MainActor in
+            self.isReachable = reachable
+            if reachable, WKApplication.shared().applicationState == .active { self.catchUpWater() }
+        }
     }
 
     /// A drink or Undo on the phone (Today, a reminder's button, the widget): counted at once,
     /// before Health sync brings it here. Returns false if `info` isn't one.
     nonisolated fileprivate static func receiveWater(_ info: [String: Any]) -> Bool {
-        guard let logged = WaterLogged(message: info) else { return false }
+        guard let drinks = WaterLogged(message: info).map({ [$0] }) ?? WaterJournal.batch(from: info) else { return false }
         Task { @MainActor in
-            WaterTracker.shared.receive(logged)
+            drinks.forEach { WaterTracker.shared.receive($0) }
             await WaterTracker.shared.refresh()
         }
         return true
