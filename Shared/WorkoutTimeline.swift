@@ -22,6 +22,9 @@ struct WorkoutTimeline: Codable, Identifiable, Hashable {
     /// Set for imported or edited workouts whose timings don't follow a regular pattern.
     /// When present it is used instead of `blocks`. Already normalised (see the init below).
     var customSegments: [Segment]? = nil
+    /// Weights picked per exercise in the editor, by exercise number: 0 = None. An exercise not in
+    /// here is at Plan (see `plannedKg`).
+    var exerciseKg: [Int: Double]? = nil
 
     var id: String { videoID }
 

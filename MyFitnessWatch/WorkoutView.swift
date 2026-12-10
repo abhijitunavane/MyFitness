@@ -9,8 +9,18 @@ struct WorkoutView: View {
     /// Live heart rate and calories from the watch's workout session; nil before it starts.
     let metrics: LiveMetrics?
     let onBack: () -> Void
+    /// Each exercise's dumbbells for today, by number.
+    @State private var weights: [Int: Double]
     @State private var crown = 0.0
     @State private var crownBack = CrownBackDetector(threshold: 4)
+
+    init(timeline: WorkoutTimeline, snapshot: WorkoutSnapshot, metrics: LiveMetrics?, onBack: @escaping () -> Void) {
+        self.timeline = timeline
+        self.snapshot = snapshot
+        self.metrics = metrics
+        self.onBack = onBack
+        _weights = State(initialValue: timeline.plannedWeights())
+    }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.25)) { context in
@@ -32,7 +42,7 @@ struct WorkoutView: View {
     private func content(_ pos: TimelinePosition) -> some View {
         switch pos.phase {
         case .intro:
-            RestLayout(title: paused ?? "GET READY", color: Theme.rest, counter: "", pos: pos, metrics: metrics)
+            RestLayout(title: paused ?? "GET READY", color: Theme.rest, counter: "", pos: pos, metrics: metrics, weights: weights)
         case .finished:
             VStack(spacing: 6) {
                 Text("DONE").font(.headline).foregroundStyle(Theme.work)
@@ -40,11 +50,11 @@ struct WorkoutView: View {
             }
         case .segment:
             if let seg = pos.segment, seg.kind == .work {
-                ExerciseLayout(segment: seg, pos: pos, metrics: metrics, paused: paused)
+                ExerciseLayout(segment: seg, pos: pos, metrics: metrics, paused: paused, weights: weights)
             } else {
                 RestLayout(title: paused ?? "REST", color: Theme.rest,
                            counter: "\(pos.segment?.exerciseNumber ?? 0) / \(pos.exerciseCount)", pos: pos,
-                           metrics: metrics)
+                           metrics: metrics, weights: weights)
             }
         }
     }
@@ -55,6 +65,7 @@ private struct ExerciseLayout: View {
     let pos: TimelinePosition
     let metrics: LiveMetrics?
     var paused: String?
+    let weights: [Int: Double]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -65,10 +76,13 @@ private struct ExerciseLayout: View {
             }
             .font(.system(size: 12, weight: .semibold))
 
-            Text(segment.name)
-                .font(.system(size: 16, weight: .bold))
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(segment.name)
+                    .font(.system(size: 16, weight: .bold))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                if let kg = weights[segment.exerciseNumber] { WatchWeightChip(kg: kg) }
+            }
 
             Text(pos.remaining.clockString)
                 .font(.system(size: 54, weight: .bold, design: .rounded))
@@ -79,7 +93,7 @@ private struct ExerciseLayout: View {
             StatsRow(metrics: metrics).padding(.top, 4)
 
             if let next = pos.next {
-                Text("Next: \(next.name)")
+                Text("Next: \(next.name)" + (weights[next.exerciseNumber].map { " · " + DumbbellWeight.text($0) } ?? ""))
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.muted)
                     .lineLimit(1)
@@ -96,6 +110,7 @@ private struct RestLayout: View {
     let counter: String
     let pos: TimelinePosition
     let metrics: LiveMetrics?
+    let weights: [Int: Double]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -118,12 +133,29 @@ private struct RestLayout: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Theme.muted)
                 .padding(.top, 6)
-            Text(pos.next?.name ?? "")
-                .font(.system(size: 16, weight: .bold))
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(pos.next?.name ?? "")
+                    .font(.system(size: 16, weight: .bold))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                if let kg = pos.next.flatMap({ weights[$0.exerciseNumber] }) { WatchWeightChip(kg: kg) }
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+/// "6 kg" on lime: the dumbbells for an exercise.
+private struct WatchWeightChip: View {
+    let kg: Double
+    var body: some View {
+        Text(DumbbellWeight.text(kg))
+            .font(.system(size: 13, weight: .bold)).monospacedDigit()
+            .foregroundStyle(Theme.background)
+            .padding(.horizontal, 5).padding(.vertical, 2)
+            .background(Theme.work, in: RoundedRectangle(cornerRadius: 6))
+            .fixedSize()
+            .accessibilityLabel("Dumbbells \(DumbbellWeight.text(kg))")
     }
 }
 

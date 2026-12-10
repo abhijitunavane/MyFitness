@@ -13,8 +13,11 @@ struct SummaryView: View {
     init(record: WorkoutRecord, done: @escaping (Double?) -> Void) {
         self.record = record
         self.done = done
-        let last = UserDefaults.standard.object(forKey: Self.key(record.videoID)) as? Double
-        startKg = record.dumbbellKg ?? last ?? 2
+        // The weight logged for this workout, else the plan's for the exercises (in your pairs).
+        let timeline = record.videoID.flatMap { WorkoutTimeline.find($0) }
+        let planned = timeline.flatMap { ExerciseWeights.mostUsed(ExerciseWeights.initial($0, planKg: Program.current.suggestedKg(on: record.start),
+                                                                                         dumbbells: DumbbellSettings.shared.set)) }
+        startKg = record.dumbbellKg ?? planned ?? Program.current.suggestedKg(on: record.start)
         _kg = State(initialValue: startKg)
         usesDumbbells = record.videoID.flatMap { WorkoutTimeline.find($0) }?.usesDumbbells ?? false
     }
@@ -44,7 +47,7 @@ struct SummaryView: View {
                 }
                 if usesDumbbells {
                     Text("Dumbbells").font(.system(size: 13)).foregroundStyle(Theme.muted)
-                    Text(DumbbellWeight.text(DumbbellWeight.clamped(kg)))
+                    Text(DumbbellWeight.text(picked))
                         .font(.system(size: 28, weight: .bold, design: .rounded)).monospacedDigit()
                         .frame(maxWidth: .infinity)
                         .focusable()
@@ -52,17 +55,19 @@ struct SummaryView: View {
                                               by: DumbbellWeight.step, sensitivity: .low)
                 }
                 Button("Done") {
-                    let picked = usesDumbbells ? DumbbellWeight.clamped(kg) : nil
-                    if let picked { UserDefaults.standard.set(picked, forKey: Self.key(record.videoID)) }
+                    let picked = usesDumbbells ? self.picked : nil
                     // A phone video has the phone's own summary: only a weight turned to here goes, so it
                     // doesn't undo that one. A timer workout's weight is only picked here: always sent.
-                    let unchanged = picked == DumbbellWeight.clamped(startKg)
+                    let unchanged = picked == DumbbellSettings.shared.set.nearest(startKg)
                     done(record.kind == .video && unchanged ? nil : picked)
                 }
                 .tint(Theme.work)
             }
         }
     }
+
+    /// The crown's weight, as one of your pairs.
+    private var picked: Double { DumbbellSettings.shared.set.nearest(kg) }
 
     private func stat(_ value: String, _ label: String, _ color: Color) -> some View {
         VStack(spacing: 0) {
@@ -72,5 +77,4 @@ struct SummaryView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private static func key(_ videoID: String?) -> String { "lastKg.\(videoID ?? "")" }
 }

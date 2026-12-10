@@ -93,6 +93,8 @@ struct Program {
     let start: Date
     var calendar: Calendar = .current
     var routine: WeeklyRoutine = .standard
+    /// The pairs the user owns: suggestions are rounded to one of them.
+    var dumbbells: DumbbellSet = .any
 
     /// Monday 30 Nov 2026, the week the routine was decided (4 Dec 2026).
     static let standard = Program(start: Calendar.current.date(from: DateComponents(year: 2026, month: 11, day: 30))!)
@@ -147,9 +149,21 @@ struct Program {
     /// A personal record: heavier than this phase of the plan suggests.
     func isAbovePhase(_ kg: Double, on date: Date) -> Bool { kg > phaseTopKg(on: date) }
 
-    /// The phase's usual weight, a kilo less in a lighter week.
+    /// The phase's usual weight, a kilo less in a lighter week, in a pair the user owns.
     func suggestedKg(on date: Date) -> Double {
-        phase(on: date).normalKg - (isLighterWeek(on: date) ? 1 : 0)
+        isLighterWeek(on: date) ? lighterKg(on: date) : usualKg(on: date)
+    }
+
+    /// The phase's weight in a normal week, in a pair the user owns.
+    func usualKg(on date: Date) -> Double { dumbbells.nearest(phase(on: date).normalKg) }
+
+    /// The phase's weight in a lighter week (a kilo less), in a pair the user owns: the next pair
+    /// down when a kilo less rounds back up to the usual pair; the usual one if there's none lighter.
+    func lighterKg(on date: Date) -> Double {
+        let usual = usualKg(on: date)
+        let kiloLess = dumbbells.nearest(phase(on: date).normalKg - 1)
+        if kiloLess < usual { return kiloLess }
+        return dumbbells.owned.filter { $0 < usual }.max() ?? usual
     }
 
     // MARK: Progress

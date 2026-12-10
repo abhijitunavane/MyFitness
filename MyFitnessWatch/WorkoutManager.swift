@@ -49,7 +49,11 @@ final class WorkoutManager: NSObject, ObservableObject {
     private var snapshot: WorkoutSnapshot?
     /// The phone's ID for this workout, kept after the phone closes the player (snapshot nil).
     private var workoutID = WorkoutSnapshot.unidentified
-    private var timeline: WorkoutTimeline?
+    private var timeline: WorkoutTimeline? {
+        // Each exercise's dumbbells, for "Rest. Next, Thrusters, 5 kilos".
+        didSet { if timeline != oldValue { weights = timeline?.plannedWeights() ?? [:] } }
+    }
+    private var weights: [Int: Double] = [:]
     private var ticker: Task<Void, Never>?
     private var isStarting = false
     /// Set between `end()` and HealthKit confirming the save, so ending happens once.
@@ -269,7 +273,8 @@ final class WorkoutManager: NSObject, ObservableObject {
     /// Each coaching cue (countdown, go, rest, done) spoken, and a tap on the wrist, when switched on.
     private func playCues(at time: Double, snapshot: WorkoutSnapshot) {
         guard let timeline else { return }
-        let fired = cues.update(timeline, time: time, isPlaying: snapshot.isPlaying, skipping: Set(snapshot.skipped))
+        let fired = cues.update(timeline, time: time, isPlaying: snapshot.isPlaying, skipping: Set(snapshot.skipped),
+                                weights: weights)
         if CueSettings.shared.speech { speech.speak(fired) }
         guard CueSettings.shared.haptics, let cue = fired.last else { return }
         let haptic: WKHapticType = switch cue {

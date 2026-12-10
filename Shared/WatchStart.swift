@@ -121,7 +121,10 @@ struct WatchToday: Equatable {
     struct LighterWeek: Equatable {
         let kg: Double
         let usualKg: Double
-        var title: String { "Dumbbells \(DumbbellWeight.text(kg)), a kilo under usual" }
+        var title: String {
+            let under = usualKg - kg
+            return "Dumbbells \(DumbbellWeight.text(kg)), " + (under == 1 ? "a kilo" : DumbbellWeight.text(under)) + " under usual"
+        }
         var backTo: String { "Back to \(DumbbellWeight.text(usualKg)) on Monday." }
     }
 
@@ -141,7 +144,9 @@ struct WatchToday: Equatable {
                     // The Monday after this program week (never a lighter week), maybe a new phase.
                     let weekStart = program.calendar.date(byAdding: .day, value: program.week(on: date) * 7,
                                                           to: program.calendar.startOfDay(for: program.start)) ?? date
-                    lighterWeek = LighterWeek(kg: program.suggestedKg(on: date), usualKg: program.suggestedKg(on: weekStart))
+                    let week = LighterWeek(kg: program.suggestedKg(on: date), usualKg: program.suggestedKg(on: weekStart))
+                    // With pairs that can't go lighter, there's nothing to say.
+                    if week.kg < week.usualKg { lighterWeek = week }
                 }
                 return
             }

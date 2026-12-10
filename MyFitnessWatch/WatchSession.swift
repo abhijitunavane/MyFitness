@@ -123,6 +123,10 @@ final class WatchSession: NSObject, ObservableObject {
             if let lists, lists != SkipStore.shared.all { SkipStore.shared.replaceAll(with: lists) }
             CueSettings.shared.apply(message: context)
             WaterSettings.shared.apply(message: context)
+            let pairs = DumbbellSettings.shared.set
+            DumbbellSettings.shared.apply(message: context)
+            // The complication's "3 kg · 35 min" follows your pairs.
+            if DumbbellSettings.shared.set != pairs { WidgetCenter.shared.reloadAllTimelines() }
             if let timelines, timelines.timelines != WorkoutStore.shared.all {
                 WorkoutStore.shared.replaceAll(with: timelines.timelines)
             }

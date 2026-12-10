@@ -7,12 +7,15 @@ struct DraftItem: Identifiable, Hashable {
     var start: Double
     var duration: Double
     var block: String
+    /// The dumbbells for this exercise: nil = Plan, 0 = None.
+    var kg: Double?
 
-    init(name: String, start: Double, duration: Double, block: String = "Workout") {
+    init(name: String, start: Double, duration: Double, block: String = "Workout", kg: Double? = nil) {
         self.name = name
         self.start = start
         self.duration = duration
         self.block = block
+        self.kg = kg
     }
 
     var end: Double { start + duration }
@@ -57,7 +60,8 @@ struct TimelineDraft: Hashable {
         self.init(videoID: timeline.videoID, title: timeline.title, videoLength: timeline.videoLength,
                   usesDumbbells: timeline.usesDumbbells,
                   items: timeline.segments.filter { $0.kind == .work }.map {
-                      DraftItem(name: $0.name, start: $0.start, duration: $0.duration, block: $0.block)
+                      DraftItem(name: $0.name, start: $0.start, duration: $0.duration, block: $0.block,
+                                kg: timeline.exerciseKg?[$0.exerciseNumber])
                   })
     }
 
@@ -81,13 +85,25 @@ struct TimelineDraft: Hashable {
     var timeline: WorkoutTimeline? {
         guard problems.isEmpty else { return nil }
         let name = title.trimmingCharacters(in: .whitespaces)
-        return WorkoutTimeline(
+        let sorted = sortedItems
+        var t = WorkoutTimeline(
             videoID: videoID, title: name.isEmpty ? "Video workout" : name, videoLength: videoLength,
             usesDumbbells: usesDumbbells,
-            segments: sortedItems.map {
+            segments: sorted.map {
                 Segment(kind: .work, name: $0.name.trimmingCharacters(in: .whitespaces), block: $0.block,
                         exerciseNumber: 0, start: $0.start, duration: $0.duration)
             })
+        // Exercises are numbered in time order, as sorted here (none overlap: that's a problem above).
+        var weights: [Int: Double] = [:]
+        for (i, item) in sorted.enumerated() { if let kg = item.kg { weights[i + 1] = kg } }
+        t.exerciseKg = weights.isEmpty ? nil : weights
+        return t
+    }
+
+    /// "Same for all…": every exercise at `kg` (nil = Plan), except those set to None.
+    static func settingAll(_ items: [DraftItem], to kg: Double?) -> [DraftItem] {
+        // None stays None, and stretches stay without dumbbells.
+        items.map { var i = $0; if i.kg != 0, i.block != "Cool-down" { i.kg = kg }; return i }
     }
 
     /// Lays out `count` exercises of `work` seconds with `rest` between, from `firstStart`.
@@ -100,7 +116,8 @@ struct TimelineDraft: Hashable {
             if videoLength > 0, start + work > videoLength { break }
             result.append(DraftItem(name: i < old.count ? old[i].name : "Exercise \(i + 1)",
                                     start: start, duration: work,
-                                    block: i < old.count ? old[i].block : "Workout"))
+                                    block: i < old.count ? old[i].block : "Workout",
+                                    kg: i < old.count ? old[i].kg : nil))
         }
         items = result
     }

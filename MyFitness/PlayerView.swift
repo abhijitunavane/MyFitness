@@ -3,7 +3,6 @@ import SwiftUI
 /// The "Video workout" screen from the design.
 struct PlayerView: View {
     let timeline: WorkoutTimeline
-    var dumbbellKg: Double? = nil
     /// Set when the player closes, if the workout is worth logging (it has also been logged).
     @Binding var finished: WorkoutRecord?
     @StateObject private var clock = PlaybackClock()
@@ -28,11 +27,14 @@ struct PlayerView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
 
-    init(timeline: WorkoutTimeline, dumbbellKg: Double? = nil, finished: Binding<WorkoutRecord?>) {
+    init(timeline: WorkoutTimeline, finished: Binding<WorkoutRecord?>) {
         self.timeline = timeline
-        self.dumbbellKg = dumbbellKg
         self._finished = finished
+        _weights = State(initialValue: timeline.plannedWeights())
     }
+
+    /// Each exercise's dumbbells for today, by number (set once, as the workout opens).
+    @State private var weights: [Int: Double]
 
     private var skipped: Set<Int> { skips.skipped(timeline.videoID) }
 
@@ -134,7 +136,7 @@ struct PlayerView: View {
             }
             .accessibilityLabel("Close")
             Spacer()
-            Text(timeline.title + (dumbbellKg.map { " · " + DumbbellWeight.text($0) } ?? ""))
+            Text(timeline.title)
                 .font(.system(size: 15, weight: .semibold)).lineLimit(1)
             Spacer()
             Text(clock.mode == .timerOnly ? "Timer" : "Video")
@@ -178,10 +180,19 @@ struct PlayerView: View {
             .font(.system(size: 14, weight: .semibold))
             HStack(alignment: .lastTextBaseline, spacing: 12) {
                 Text(name).font(.system(size: 26, weight: .bold)).lineLimit(2).minimumScaleFactor(0.7)
+                // The dumbbells for this exercise, or in a rest for the next one.
+                if let kg = (isRest ? pos.next : pos.segment).flatMap({ weights[$0.exerciseNumber] }) {
+                    WeightChip(kg: kg)
+                }
                 Spacer()
                 Text(pos.remaining.clockString)
                     .font(.system(size: 64, weight: .bold, design: .rounded)).monospacedDigit()
                     .foregroundStyle(color)
+            }
+            if !isRest, pos.phase == .segment, let next = pos.next {
+                (Text("Next: \(next.name)") + Text(weights[next.exerciseNumber].map { " · " + DumbbellWeight.text($0) } ?? "")
+                    .foregroundColor(.white))
+                    .font(.system(size: 15)).foregroundStyle(Theme.muted).lineLimit(1)
             }
             if let n = timeline.exerciseToMark(at: clock.time),
                let exercise = timeline.segments.first(where: { $0.kind == .work && $0.exerciseNumber == n }) {
@@ -213,6 +224,9 @@ struct PlayerView: View {
                 HStack {
                     Text(seg.name)
                     Spacer()
+                    if let kg = weights[seg.exerciseNumber] {
+                        Text(DumbbellWeight.text(kg)).monospacedDigit()
+                    }
                     Text("\(Int(seg.duration)) s").foregroundStyle(Theme.muted).monospacedDigit()
                 }
                 .font(.system(size: 16))
@@ -228,6 +242,19 @@ struct PlayerView: View {
             ControlButton(title: "Skip", filled: true) { clock.apply(.skip, timeline: timeline, skipping: skipped) }
                 .disabled(timeline.skipTarget(from: clock.time, skipping: skipped) == nil)
         }
+    }
+}
+
+/// "6 kg" on lime: the dumbbells for an exercise.
+struct WeightChip: View {
+    let kg: Double
+    var body: some View {
+        Text(DumbbellWeight.text(kg))
+            .font(.system(size: 17, weight: .bold)).monospacedDigit()
+            .foregroundStyle(Theme.background)
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .background(Theme.work, in: RoundedRectangle(cornerRadius: 8))
+            .accessibilityLabel("Dumbbells \(DumbbellWeight.text(kg))")
     }
 }
 

@@ -39,7 +39,8 @@ final class ReminderScheduler: ObservableObject {
         // before the change; the debounce runs after it has landed.)
         WorkoutLog.shared.$records.dropFirst().map { _ in () }
             .merge(with: PlanSettings.shared.objectWillChange.map { _ in () },
-                   WorkoutStore.shared.objectWillChange.map { _ in () })
+                   WorkoutStore.shared.objectWillChange.map { _ in () },
+                   DumbbellSettings.shared.objectWillChange.map { _ in () })
             .debounce(for: .seconds(1), scheduler: RunLoop.main)
             .sink { [weak self] _ in self?.reschedule() }
             .store(in: &subscriptions)

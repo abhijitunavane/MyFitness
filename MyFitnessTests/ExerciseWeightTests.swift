@@ -21,22 +21,26 @@ struct ExerciseWeightTests {
         try #require(WorkoutTimeline.bundled("WxAkMuXERBE", bundle: Bundle(for: Token.self)))
     }
 
+    private let any = DumbbellSet(owned: [], adjustable: true)
+
     @Test func listsTheWorkoutsExercisesNotTheCoolDown() throws {
-        let list = ExerciseWeights.initial(try timeline(), last: [:], fallback: 5)
+        let list = ExerciseWeights.initial(try timeline(), planKg: 5, dumbbells: any)
         #expect(list.count == 30)
         #expect(list.first == ExerciseResult(name: "Squat + Pulse", exerciseNumber: 1, kg: 5))
         #expect(!list.contains { $0.name.contains("Stretch") })
     }
 
-    @Test func fillsInFromLastTimeOnThisVideo() throws {
-        let list = ExerciseWeights.initial(try timeline(), last: [1: 6, 4: 0], fallback: 5)
+    @Test func fillsInEachExercisesOwnWeight() throws {
+        var t = try timeline()
+        t.exerciseKg = [1: 6, 4: 0]
+        let list = ExerciseWeights.initial(t, planKg: 5, dumbbells: any)
         #expect(list[0].kg == 6)
-        #expect(list[3].kg == 0)             // Front Kicks: no weight, remembered
+        #expect(list[3].kg == 0)             // Front Kicks: no weight
         #expect(list[1].kg == 5)
     }
 
     @Test func leavesOutAlwaysSkippedExercises() throws {
-        let list = ExerciseWeights.initial(try timeline(), last: [:], fallback: 5, skipping: [2, 3])
+        let list = ExerciseWeights.initial(try timeline(), planKg: 5, dumbbells: any, skipping: [2, 3])
         #expect(list.count == 28)
         #expect(!list.contains { $0.exerciseNumber == 2 })
     }

@@ -1,6 +1,7 @@
 import HealthKit
 import OSLog
 import WatchConnectivity
+import WidgetKit
 
 private let log = Logger(subsystem: "com.abhicodes.myfitness", category: "watch-sync")
 
@@ -29,6 +30,10 @@ final class PhoneSession: NSObject {
         PlanSettings.shared.onChange = { [weak self] in self?.syncSharedState() }
         CueSettings.shared.onChange = { [weak self] in self?.syncSharedState() }
         WaterSettings.shared.onChange = { [weak self] in self?.syncSharedState() }
+        DumbbellSettings.shared.onChange = { [weak self] in
+            self?.syncSharedState()
+            WidgetCenter.shared.reloadAllTimelines()   // the widgets' suggested weight follows your pairs
+        }
     }
 
     /// Puts the "always skip" lists and the routine in the application context, so the watch's
@@ -44,8 +49,8 @@ final class PhoneSession: NSObject {
     }
 
     private func withSharedState(_ message: [String: Any]) -> [String: Any] {
-        WaterSettings.shared.plan.merged(into: CueSettings.shared.merged(
-            into: PlanSync(PlanSettings.shared).merged(into: SkipStore.shared.all.merged(into: message))))
+        DumbbellSettings.shared.set.merged(into: WaterSettings.shared.plan.merged(into: CueSettings.shared.merged(
+            into: PlanSync(PlanSettings.shared).merged(into: SkipStore.shared.all.merged(into: message)))))
     }
 
     /// Sends every workout to the watch, replacing any older list still waiting to go.

@@ -7,6 +7,7 @@ struct TimelineEditorView: View {
     /// Called after saving.
     private let onSave: (WorkoutTimeline) -> Void
     @ObservedObject private var gemini = GeminiSettings.shared
+    @ObservedObject private var dumbbells = DumbbellSettings.shared
     @Environment(\.dismiss) private var dismiss
     @State private var asking = false
     @State private var askingStatus = GeminiWaitStatus()
@@ -73,7 +74,10 @@ struct TimelineEditorView: View {
                 if !gemini.hasKey { Text("Add a Gemini key in Settings to let Gemini build the plan.") }
             }
             Section {
-                ForEach($draft.items) { $item in ItemRow(item: $item) }
+                ForEach($draft.items) { $item in
+                    ItemRow(item: $item, choices: dumbbells.set.choices,
+                            planKg: draft.usesDumbbells && item.block != "Cool-down" ? Program.current.suggestedKg(on: Date()) : nil)
+                }
                     .onDelete { draft.items.remove(atOffsets: $0) }
                 Button {
                     let last = draft.sortedItems.last
@@ -82,9 +86,17 @@ struct TimelineEditorView: View {
                                                  block: last?.block ?? "Workout"))
                 } label: { Label("Add exercise", systemImage: "plus") }
             } header: {
-                Text("\(draft.items.count) exercises")
+                HStack {
+                    Text("\(draft.items.count) exercises")
+                    Spacer()
+                    Menu("Same for all…") {
+                        WeightMenuItems(choices: dumbbells.set.choices) { draft.items = TimelineDraft.settingAll(draft.items, to: $0) }
+                    }
+                    .textCase(nil).font(.subheadline)
+                    .disabled(draft.items.isEmpty)
+                }
             } footer: {
-                Text("Times are where each exercise starts in the video. Gaps between exercises are rests.")
+                Text("Times are where each exercise starts in the video. Gaps between exercises are rests. Tap a weight to pick one of your dumbbells, None or Plan (this phase's weight, lighter in a lighter week).")
             }
             let problems = draft.problems
             if !problems.isEmpty, !draft.items.isEmpty {
@@ -156,14 +168,34 @@ struct TimelineEditorView: View {
     }
 }
 
+/// Plan, None, then each of your pairs. Plan is nil, None is 0.
+private struct WeightMenuItems: View {
+    let choices: [Double]
+    let pick: (Double?) -> Void
+
+    var body: some View {
+        Button("Plan") { pick(nil) }
+        Button("None") { pick(0) }
+        Divider()
+        ForEach(choices, id: \.self) { kg in Button(DumbbellWeight.text(kg)) { pick(kg) } }
+    }
+}
+
 private struct ItemRow: View {
     @Binding var item: DraftItem
+    let choices: [Double]
+    /// What Plan means for this row today (nil: no dumbbells).
+    let planKg: Double?
     @State private var startText = ""
     @State private var lengthText = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            TextField("Exercise name", text: $item.name).font(.headline)
+            HStack {
+                TextField("Exercise name", text: $item.name).font(.headline)
+                Menu { WeightMenuItems(choices: choices) { item.kg = $0 } } label: { weightLabel }
+                    .accessibilityLabel("Dumbbells, \(weightText)")
+            }
             HStack {
                 TextField("Round", text: $item.block).font(.caption).foregroundStyle(.secondary)
                 Spacer()
@@ -181,6 +213,27 @@ private struct ItemRow: View {
         .onAppear { sync() }
         .onChange(of: item.start) { _, _ in if Double(clock: startText) != item.start { startText = item.start.clockString } }
         .onChange(of: item.duration) { _, _ in if Double(lengthText) != item.duration { lengthText = String(Int(item.duration.rounded())) } }
+    }
+
+    private var weightText: String {
+        switch item.kg {
+        case nil: planKg.map { "Plan · \(DumbbellWeight.text($0))" } ?? "Plan · none"
+        case 0: "None"
+        case let kg?: DumbbellWeight.text(kg)
+        }
+    }
+
+    private var weightLabel: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "dumbbell.fill").font(.caption)
+            Text(weightText).font(.subheadline.bold()).monospacedDigit()
+            Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(Theme.muted)
+        }
+        .foregroundStyle(item.kg == 0 ? Theme.muted : .white)
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(Theme.track, in: RoundedRectangle(cornerRadius: 9))
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
     }
 
     private func sync() {

@@ -7,6 +7,7 @@ struct TodayView: View {
     @ObservedObject private var planSettings = PlanSettings.shared
     @ObservedObject private var water = WaterTracker.shared
     @ObservedObject private var waterSettings = WaterSettings.shared
+    @ObservedObject private var dumbbells = DumbbellSettings.shared   // the suggestion follows your pairs
     private var program: Program { planSettings.program }
 
     var body: some View {

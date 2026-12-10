@@ -17,11 +17,17 @@ struct SettingsView: View {
         return text
     }
 
+    @ObservedObject private var dumbbells = DumbbellSettings.shared
     var body: some View {
         NavigationStack {
             Form {
                 Section("Plan") {
                     NavigationLink("Weekly routine and start date") { RoutineEditorView() }
+                    NavigationLink { DumbbellSettingsView() } label: {
+                        LabeledContent("My dumbbells", value: dumbbells.set.adjustable ? "Adjustable"
+                                       : dumbbells.set.owned.isEmpty ? "Any"
+                                       : dumbbells.set.owned.map(DumbbellWeight.number).joined(separator: ", ") + " kg")
+                    }
                     NavigationLink { ReminderSettingsForm() } label: {
                         LabeledContent("Reminders", value: reminders.isEnabled ? String(format: "%d:%02d", reminders.time.hour, reminders.time.minute) : "Off")
                     }

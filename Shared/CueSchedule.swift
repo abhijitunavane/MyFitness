@@ -6,8 +6,8 @@ enum Cue: Hashable {
     case countdown(Int)
     /// An exercise starts.
     case go(String, last: Bool)
-    /// A rest starts; names the next exercise.
-    case rest(next: String?)
+    /// A rest starts; names the next exercise, and its dumbbells when they change.
+    case rest(next: String?, kg: Double? = nil)
     /// The last exercise ended.
     case finished
 
@@ -15,7 +15,10 @@ enum Cue: Hashable {
         switch self {
         case .countdown(let n): return "\(n)"
         case .go(let name, let last): return last ? "Last one. \(name)" : name
-        case .rest(let next): return next.map { "Rest. Next, \($0)" } ?? "Rest"
+        case .rest(let next, let kg):
+            guard let next else { return "Rest" }
+            guard let kg else { return "Rest. Next, \(next)" }
+            return "Rest. Next, \(next), \(DumbbellWeight.number(kg)) \(kg == 1 ? "kilo" : "kilos")"
         case .finished: return "Workout complete. Well done"
         }
     }
@@ -36,8 +39,10 @@ enum Cue: Hashable {
 /// naming the exercise it landed at the start of (or, landing at the start of a rest, what's
 /// next), so jumping never sets off a burst of cues.
 enum CueSchedule {
+    /// `weights`: each exercise's dumbbells by number (none: not in it). A rest says the next
+    /// exercise's weight when it isn't the one just done.
     static func cues(_ timeline: WorkoutTimeline, from previous: Double, to current: Double,
-                     skipping skipped: Set<Int> = [], maxStep: Double = 1.5) -> [Cue] {
+                     skipping skipped: Set<Int> = [], weights: [Int: Double] = [:], maxStep: Double = 1.5) -> [Cue] {
         let segs = timeline.segments
         guard current != previous, !segs.isEmpty else { return [] }
         let works = segs.filter { $0.kind == .work && !skipped.contains($0.exerciseNumber) }
@@ -45,11 +50,16 @@ enum CueSchedule {
 
         func go(_ s: Segment) -> Cue { .go(s.name, last: s.exerciseNumber == lastWork) }
         func nextWork(after s: Segment) -> Segment? { works.first { $0.start >= s.end } }
+        /// After exercise `done`: names `next`, with its weight if that's a change.
+        func restCue(after done: Int, next: Segment?) -> Cue {
+            let kg = next.flatMap { weights[$0.exerciseNumber] }
+            return .rest(next: next?.name, kg: kg == weights[done] ? nil : kg)
+        }
 
         if current < previous || current - previous > maxStep {
             if let landed = works.first(where: { $0.start <= current && current < $0.start + 1 }) { return [go(landed)] }
             if let rest = segs.first(where: { $0.kind == .rest && $0.start <= current && current < $0.start + 1 }) {
-                return [.rest(next: nextWork(after: rest)?.name)]
+                return [restCue(after: rest.exerciseNumber, next: nextWork(after: rest))]
             }
             return []
         }
@@ -69,7 +79,7 @@ enum CueSchedule {
                 if s.exerciseNumber == lastWork {
                     events.append((s.end, .finished))
                 } else if nextWork(after: s)?.start != s.end {
-                    events.append((s.end, .rest(next: nextWork(after: s)?.name)))
+                    events.append((s.end, restCue(after: s.exerciseNumber, next: nextWork(after: s))))
                 }
             case .rest:
                 break   // announced at the end of the exercise before it
@@ -98,12 +108,12 @@ struct CueTracker {
     init(maxStep: Double = 1.5) { self.maxStep = maxStep }
 
     mutating func update(_ timeline: WorkoutTimeline, time: Double, isPlaying: Bool,
-                         skipping: Set<Int> = []) -> [Cue] {
+                         skipping: Set<Int> = [], weights: [Int: Double] = [:]) -> [Cue] {
         guard let previous = last else { last = time; return [] }
         if time < previous, previous - time < 2 { return [] }
         last = time
         guard isPlaying else { return [] }
-        return CueSchedule.cues(timeline, from: previous, to: time, skipping: skipping, maxStep: maxStep)
+        return CueSchedule.cues(timeline, from: previous, to: time, skipping: skipping, weights: weights, maxStep: maxStep)
     }
 }
 

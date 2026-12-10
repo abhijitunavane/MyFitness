@@ -209,6 +209,8 @@ final class PlanSettings: ObservableObject {
     var program: Program {
         var p = Program(start: start)
         p.routine = routine
+        // The shared settings use the user's pairs; a test's own PlanSettings plans in any half kilo.
+        if self === PlanSettings.shared { p.dumbbells = DumbbellSettings.shared.set }
         return p
     }
 

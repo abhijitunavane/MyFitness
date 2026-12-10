@@ -12,6 +12,7 @@ struct WorkoutSummaryView: View {
     /// Exercises done without dumbbells (0 kg last time): "Same for all" leaves them alone.
     @State private var noWeight: Set<Int> = []
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var dumbbells = DumbbellSettings.shared
 
     var body: some View {
         NavigationStack {
@@ -60,13 +61,19 @@ struct WorkoutSummaryView: View {
             }
             if usesDumbbells {
                 Section {
-                    let value = kg ?? suggestedKg(record)
-                    Stepper(value: Binding(get: { value }, set: { setAll(DumbbellWeight.clamped($0)) }),
-                            in: DumbbellWeight.step...DumbbellWeight.maximum, step: DumbbellWeight.step) {
-                        VStack(alignment: .leading) {
-                            Text(DumbbellWeight.text(value)).font(.title3.bold()).monospacedDigit()
-                            Text("Same for all").font(.caption).foregroundStyle(Theme.muted)
+                    let value = kg ?? weights.flatMap(ExerciseWeights.mostUsed) ?? dumbbells.set.nearest(suggestedKg(record))
+                    Menu {
+                        ForEach(dumbbells.set.choices, id: \.self) { c in Button(DumbbellWeight.text(c)) { setAll(c) } }
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(DumbbellWeight.text(value)).font(.title3.bold()).monospacedDigit().foregroundStyle(.white)
+                                Text("Same for all").font(.caption).foregroundStyle(Theme.muted)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.up.chevron.down").foregroundStyle(Theme.muted)
                         }
+                        .contentShape(Rectangle())
                     }
                 } header: {
                     Text("Dumbbells")
@@ -77,7 +84,7 @@ struct WorkoutSummaryView: View {
                     } header: {
                         Text("Per exercise")
                     } footer: {
-                        Text("Filled in from last time on this video. 0 kg: done without dumbbells. PR: above this phase of the plan and heavier than ever before.")
+                        Text("Filled in from the workout's weights (Library › Edit). None: done without dumbbells. PR: above this phase of the plan and heavier than ever before.")
                     }
                 }
             }
@@ -119,8 +126,10 @@ struct WorkoutSummaryView: View {
     private func fillWeights(_ record: WorkoutRecord) {
         guard usesDumbbells, weights == nil, let videoID = record.videoID,
               let timeline = WorkoutTimeline.find(videoID) else { return }
-        let list = ExerciseWeights.initial(timeline, last: log.lastExerciseKg(videoID: videoID), fallback: suggestedKg(record),
-                                           skipping: SkipStore.shared.skipped(videoID))
+        let program = Program.current
+        // A weight already turned on the watch wins over the plan's.
+        let list = ExerciseWeights.initial(timeline, planKg: program.suggestedKg(on: record.start), dumbbells: program.dumbbells,
+                                           recordedKg: record.dumbbellKg, skipping: SkipStore.shared.skipped(videoID))
         noWeight = Set(list.filter { $0.kg == 0 }.map(\.exerciseNumber))
         weights = list
     }
@@ -133,22 +142,29 @@ struct WorkoutSummaryView: View {
     private func exerciseRow(_ i: Int, record: WorkoutRecord) -> some View {
         let e = weights?[i] ?? ExerciseResult(name: "", exerciseNumber: 0)
         let value = e.kg ?? 0
-        return Stepper(value: Binding(get: { value }, set: { v in
-            let kg = DumbbellWeight.clamped(v)
+        let isPR = Insights.isNewPR(kg: value, exercise: e.name, on: record.start, history: log.records, program: Program.current)
+        func pick(_ kg: Double) {
             weights?[i].kg = kg
             if kg == 0 { noWeight.insert(e.exerciseNumber) } else { noWeight.remove(e.exerciseNumber) }
-        }),
-                       in: 0...DumbbellWeight.maximum, step: DumbbellWeight.step) {
+        }
+        return Menu {
+            Button("None") { pick(0) }
+            Divider()
+            ForEach(dumbbells.set.choices, id: \.self) { c in Button(DumbbellWeight.text(c)) { pick(c) } }
+        } label: {
             HStack {
-                Text(e.name).lineLimit(2)
-                if Insights.isNewPR(kg: value, exercise: e.name, on: record.start, history: log.records, program: Program.current) {
+                Text(e.name).lineLimit(2).foregroundStyle(.white).multilineTextAlignment(.leading)
+                if isPR {
                     Text("PR").font(.caption2.bold()).foregroundStyle(.black)
                         .padding(.horizontal, 5).padding(.vertical, 2).background(Theme.work, in: RoundedRectangle(cornerRadius: 5))
                 }
                 Spacer()
                 Text(value == 0 ? "None" : DumbbellWeight.text(value)).monospacedDigit().foregroundStyle(Theme.muted)
+                Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(Theme.muted)
             }
+            .contentShape(Rectangle())
         }
+        .accessibilityLabel("\(e.name), \(value == 0 ? "no dumbbells" : DumbbellWeight.text(value))\(isPR ? ", personal record" : "")")
     }
 
     /// "New PR: 6 kg Goblet Squat, above this phase's 5 kg"

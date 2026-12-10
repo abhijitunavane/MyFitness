@@ -73,15 +73,19 @@ extension WorkoutRecord {
 
 /// Per-exercise dumbbell weights for the summary.
 enum ExerciseWeights {
-    /// The workout's exercises (not the cool-down), each at last time's weight, else `fallback`.
-    /// 0 kg means the exercise is done without dumbbells.
-    static func initial(_ timeline: WorkoutTimeline, last: [Int: Double], fallback: Double,
-                        skipping: Set<Int> = []) -> [ExerciseResult] {
+    /// The workout's exercises (not the cool-down), each at its own weight: the one picked in the
+    /// editor, else this phase's in a pair you own. 0 kg means the exercise is done without dumbbells.
+    /// `recordedKg`: the weight already logged for the workout (turned on the watch), which a Plan row
+    /// takes instead of the plan's.
+    static func initial(_ timeline: WorkoutTimeline, planKg: Double, dumbbells: DumbbellSet,
+                        recordedKg: Double? = nil, skipping: Set<Int> = []) -> [ExerciseResult] {
+        let planKg = recordedKg ?? planKg
         var seen = Set<Int>()
         return timeline.segments.filter { $0.kind == .work && $0.block != "Cool-down" && !skipping.contains($0.exerciseNumber) }
             .compactMap { s in
             guard seen.insert(s.exerciseNumber).inserted else { return nil }
-            return ExerciseResult(name: s.name, exerciseNumber: s.exerciseNumber, kg: last[s.exerciseNumber] ?? fallback)
+            let kg = timeline.plannedKg(exercise: s.exerciseNumber, planKg: planKg, dumbbells: dumbbells) ?? 0
+            return ExerciseResult(name: s.name, exerciseNumber: s.exerciseNumber, kg: kg)
         }
     }
 

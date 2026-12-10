@@ -155,9 +155,7 @@ struct WorkoutDetailView: View {
             summary = finished
             finished = nil
         }) {
-            PlayerView(timeline: timeline,
-                       dumbbellKg: timeline.usesDumbbells ? log.lastDumbbellKg(videoID: timeline.videoID) : nil,
-                       finished: $finished)
+            PlayerView(timeline: timeline, finished: $finished)
         }
         .sheet(item: $summary) { WorkoutSummaryView(id: $0.id, usesDumbbells: timeline.usesDumbbells) }
     }
