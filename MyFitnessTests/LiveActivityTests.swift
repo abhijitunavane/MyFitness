@@ -90,3 +90,20 @@ struct ShareCardTests {
         #expect(card.footer == nil)
     }
 }
+
+@Suite("Live Activity Resume")
+struct LiveActivityResumeTests {
+    @Test func resumeShowsUntilTheWorkoutIsFinished() {
+        #expect(WorkoutActivityState(timeline, time: 20, isPlaying: false, now: now).showsResume)
+        #expect(WorkoutActivityState(timeline, time: 55, isPlaying: true, now: now).showsResume)
+        #expect(WorkoutActivityState(timeline, time: 4, isPlaying: false, now: now).showsResume)
+        #expect(!WorkoutActivityState(timeline, time: 110, isPlaying: false, now: now).showsResume)
+    }
+
+    @Test func theResumeLinkIsRecognised() {
+        #expect(WorkoutActivityLink.isResume(WorkoutActivityLink.resume))
+        #expect(WorkoutActivityLink.isResume(URL(string: "myfitness://resume")!))
+        #expect(!WorkoutActivityLink.isResume(URL(string: "myfitness://water")!))
+        #expect(!WorkoutActivityLink.isResume(URL(string: "https://resume")!))
+    }
+}

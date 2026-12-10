@@ -22,7 +22,7 @@ struct WorkoutLiveActivity: Widget {
             let s = context.state
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Text(s.phase == .rest ? "REST" : "WORK")
+                    Text(s.isPaused ? "PAUSED" : s.phase == .rest ? "REST" : "WORK")
                         .font(.caption.bold()).foregroundStyle(s.color)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
@@ -32,8 +32,11 @@ struct WorkoutLiveActivity: Widget {
                     Text(s.title).font(.headline).lineLimit(1)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    if let next = s.next {
-                        Text("Next: \(next)").font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                    VStack(spacing: 8) {
+                        if let next = s.next {
+                            Text("Next: \(next)").font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                        }
+                        if s.showsResume { ResumeButton() }
                     }
                 }
             } compactLeading: {
@@ -53,9 +56,17 @@ private struct LockScreenView: View {
     var isStale = false
 
     var body: some View {
+        VStack(spacing: 12) {
+            summary
+            if state.showsResume { ResumeButton() }
+        }
+        .padding(16)
+    }
+
+    private var summary: some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(label).font(.caption.bold()).foregroundStyle(state.color)
+                Text(label).font(.caption.bold()).foregroundStyle(tint)
                 Text(state.title).font(.title3.bold()).foregroundStyle(.white).lineLimit(1)
                 if let next = state.next {
                     Text("Next: \(next)").font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
@@ -64,19 +75,35 @@ private struct LockScreenView: View {
                 }
             }
             Spacer()
-            Countdown(state: state).font(.system(size: 34, weight: .bold)).foregroundStyle(state.color)
+            Countdown(state: state).font(.system(size: 34, weight: .bold)).foregroundStyle(tint)
         }
-        .padding(16)
     }
 
+    /// Blue while paused, as on the player; otherwise lime for work and blue for rest.
+    private var tint: Color { isStale && state.phase != .finished ? Theme.rest : state.color }
+
     private var label: String {
-        if isStale { return "PAUSED · OPEN MYFITNESS" }
-        if state.pausedRemaining != nil, state.phase != .finished { return "PAUSED" }
+        if isStale || state.isPaused { return "PAUSED" }
         switch state.phase {
         case .work: return "EXERCISE \(state.exercise) OF \(state.exerciseCount)"
         case .rest: return state.title == "Get ready" ? "STARTING" : "REST"
         case .finished: return "WORKOUT COMPLETE"
         }
+    }
+}
+
+/// Opens MyFitness at the workout and plays the video again (it pauses whenever the app is in
+/// the background, which is the only time this card is seen).
+private struct ResumeButton: View {
+    var body: some View {
+        Link(destination: WorkoutActivityLink.resume) {
+            Label("Resume", systemImage: "play.fill")
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity, minHeight: 40)
+                .foregroundStyle(Theme.background)
+                .background(Theme.work, in: Capsule())
+        }
+        .accessibilityHint("Opens MyFitness and plays the video")
     }
 }
 
@@ -98,7 +125,8 @@ private struct Countdown: View {
 
 private extension WorkoutActivityState {
     var color: Color {
-        switch phase {
+        if isPaused { return Theme.rest }
+        return switch phase {
         case .work, .finished: Theme.work
         case .rest: Theme.rest
         }

@@ -76,14 +76,25 @@ struct PlayerView: View {
             clock.loadTimedOut()
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { liveActivity?.freeze() }
+            guard phase == .background else { return }
+            clock.enteredBackground()
+            liveActivity?.freeze()
+        }
+        // Resume on the lock screen: play again once the web view is back in front.
+        .onReceive(AppRouter.shared.$resumeRequests.dropFirst()) { _ in
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(500))
+                clock.play()
+            }
         }
         .onReceive(ticker) { now in
             clock.tick(now: now)
             if let target = timeline.autoSkipTarget(at: clock.time, skipping: skipped) { clock.seek(to: target) }
             recorder.update(segment: timeline.position(at: clock.time).segment,
                             isPlaying: clock.isPlaying && clock.mode != .loading, at: now)
-            if clock.mode != .loading {
+            // Not while away: YouTube's paused report may still be on its way, which would
+            // un-freeze the card for a moment.
+            if clock.mode != .loading, scenePhase == .active {
                 liveActivity?.update(timeline, time: clock.time, isPlaying: clock.isPlaying, skipping: skipped)
             }
             // While loading, isPlaying is only the intent: the video isn't moving yet.

@@ -31,6 +31,8 @@ struct MyFitnessApp: App {
                    onDismiss: { router.sheetDismissed() }) { request in
                 NavigationStack { WorkoutDetailView(timeline: request.item, startsAtOnce: true) }
             }
+            // The Live Activity's Resume button.
+            .onOpenURL { router.openURL($0) }
             // "In order": a logged workout moves the next step on (synced to the watch).
             .onReceive(WorkoutLog.shared.$records) { PlanSettings.shared.refreshRotation(records: $0) }
             // Keep two weeks of reminders ahead, whenever the app comes back.

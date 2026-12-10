@@ -56,6 +56,13 @@ struct WorkoutActivityState: Codable, Hashable {
         return s
     }
 
+    /// The Resume button: shown until the workout is finished. The card is only seen while
+    /// MyFitness is in the background, where the video is paused.
+    var showsResume: Bool { phase != .finished }
+
+    /// Frozen mid-workout (the video is paused).
+    var isPaused: Bool { pausedRemaining != nil && phase != .finished }
+
     /// Whether this is worth sending: ActivityKit limits how often an activity can be updated,
     /// so only a new segment, play/pause, or the end time drifting by over a second counts.
     func differsEnough(from old: WorkoutActivityState) -> Bool {
@@ -65,6 +72,13 @@ struct WorkoutActivityState: Codable, Hashable {
         if let p = pausedRemaining, let o = old.pausedRemaining { return abs(p - o) > 1 }
         return abs(endsAt.timeIntervalSince(old.endsAt)) > 1
     }
+}
+
+/// The Live Activity's Resume button: opens MyFitness at the workout and plays the video again.
+enum WorkoutActivityLink {
+    static let resume = URL(string: "myfitness://resume")!
+
+    static func isResume(_ url: URL) -> Bool { url.scheme == resume.scheme && url.host == resume.host }
 }
 
 #if canImport(ActivityKit) && os(iOS)

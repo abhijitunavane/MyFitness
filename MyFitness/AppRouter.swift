@@ -33,6 +33,15 @@ final class AppRouter: NSObject, ObservableObject {
 
     private static let videoIDKey = "videoID"
 
+    /// Counts taps on the Live Activity's Resume button; the open player plays its video on each.
+    @Published private(set) var resumeRequests = 0
+
+    /// The Live Activity's Resume button. With no workout open (the app was closed) it just opens the app.
+    func openURL(_ url: URL) {
+        guard WorkoutActivityLink.isResume(url), workoutInProgress else { return }
+        resumeRequests += 1
+    }
+
     func activate() {
         let center = UNUserNotificationCenter.current()
         center.delegate = self

@@ -151,6 +151,27 @@ struct TimerFallbackTests {
         #expect(clock.time == 0)
     }
 
+    @Test func goingToTheBackgroundPausesTheTimerUntilResume() {
+        let (clock, _) = makeClock()
+        clock.loadTimedOut(now: t0)
+        clock.tick(now: t0.addingTimeInterval(4))
+        clock.enteredBackground(now: t0.addingTimeInterval(5))
+        #expect(!clock.isPlaying)
+        // Three minutes on the lock screen, then Resume: picks up where it stopped.
+        clock.tick(now: t0.addingTimeInterval(185))
+        #expect(clock.time == 5)
+        clock.play(now: t0.addingTimeInterval(186))
+        clock.tick(now: t0.addingTimeInterval(188))
+        #expect(clock.time == 7)
+    }
+
+    @Test func goingToTheBackgroundLeavesTheVideoToYouTube() {
+        let (clock, player) = makeClock()
+        clock.videoReady()
+        clock.enteredBackground()
+        #expect(clock.isPlaying && player.pauses == 0)
+    }
+
     @Test func pauseStopsTheTimerAndPlayResumes() {
         let (clock, _) = makeClock()
         clock.loadTimedOut(now: t0)

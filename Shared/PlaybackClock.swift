@@ -68,6 +68,12 @@ final class PlaybackClock: ObservableObject {
 
     func togglePlay() { isPlaying ? pause() : play() }
 
+    /// The app went to the background, where it's suspended. The video pauses there by itself;
+    /// the timer has to be paused here, or it would jump ahead by the time away on return.
+    func enteredBackground(now: Date = Date()) {
+        if mode == .timerOnly { pause(now: now) }
+    }
+
     func seek(to target: Double) {
         let t = max(0, target)
         time = t
