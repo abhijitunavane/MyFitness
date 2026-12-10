@@ -71,20 +71,33 @@ struct WaterUndoToast: View {
     private var toast: some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { context in
             if let undo = tracker.undo, undo.canUndo(at: context.date) {
-                HStack(spacing: 10) {
-                    Image(systemName: "checkmark").font(.body.bold()).foregroundStyle(Theme.water)
+                HStack(spacing: 12) {
+                    Image(systemName: "checkmark").font(.footnote.weight(.heavy)).foregroundStyle(Theme.onWater)
+                        .padding(7)
+                        .background(Theme.water, in: Circle())
+                        .accessibilityHidden(true)
                     Text("\(undo.sizeName) \(WaterFormat.amount(undo.ml)) saved to Health")
-                        .font(.subheadline.weight(.semibold)).lineLimit(1)
-                    Spacer()
-                    Button("Undo") { Task { await tracker.undoLast() } }
-                        .font(.subheadline.bold()).foregroundStyle(Theme.water)
-                        .frame(minHeight: 44)
+                        .font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.85)
+                    Spacer(minLength: 4)
+                    Button { Task { await tracker.undoLast() } } label: {
+                        Text("Undo").font(.subheadline.bold()).foregroundStyle(Theme.onWater)
+                            .padding(.horizontal, 14).padding(.vertical, 7)
+                            .background(Theme.water, in: Capsule())
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Undo \(undo.sizeName), \(WaterFormat.amount(undo.ml))")
                 }
-                .padding(.leading, 16).padding(.trailing, 12)
-                .frame(height: 56)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
-                .shadow(color: .black.opacity(0.5), radius: 12, y: 6)
-                .padding(.horizontal, 16).padding(.bottom, 8)
+                .padding(.leading, 12).padding(.trailing, 10).padding(.vertical, 6)
+                .frame(minHeight: 60)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                // Raised above the list: its own lighter, water-tinted panel with an outline and a
+                // deep shadow, so it doesn't read as one more card.
+                .background(Theme.toast, in: RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Theme.water.opacity(0.55), lineWidth: 1))
+                .shadow(color: .black.opacity(0.8), radius: 20, y: 10)
+                .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             } else {
                 Color.clear.frame(height: 0)
