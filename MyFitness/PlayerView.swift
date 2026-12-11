@@ -194,16 +194,25 @@ struct PlayerView: View {
                     .monospacedDigit().foregroundStyle(Theme.muted)
             }
             .font(.system(size: 14, weight: .semibold))
-            HStack(alignment: .lastTextBaseline, spacing: 12) {
-                Text(name).font(.system(size: 26, weight: .bold)).lineLimit(2).minimumScaleFactor(0.7)
-                // The dumbbells for this exercise, or in a rest for the next one.
-                if let kg = (isRest ? pos.next : pos.segment).flatMap({ weights[$0.exerciseNumber] }) {
-                    WeightChip(kg: kg)
+            HStack(alignment: .center, spacing: 12) {
+                // The name takes what the countdown leaves; the chip sits under it, so neither
+                // squeezes the countdown onto two lines.
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(name).font(.system(size: 26, weight: .bold)).lineLimit(2).minimumScaleFactor(0.7)
+                    // The dumbbells for this exercise, or in a rest for the next one. A dumbbell
+                    // workout keeps the chip's room for a move without weights, so nothing below jumps.
+                    if let kg = (isRest ? pos.next : pos.segment).flatMap({ weights[$0.exerciseNumber] }) {
+                        WeightChip(kg: kg)
+                    } else if timeline.usesDumbbells {
+                        WeightChip(kg: 0).hidden().accessibilityHidden(true)
+                    }
                 }
-                Spacer()
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Text(pos.remaining.clockString)
                     .font(.system(size: 64, weight: .bold, design: .rounded)).monospacedDigit()
                     .foregroundStyle(color)
+                    .lineLimit(1).fixedSize()
+                    .layoutPriority(1)
             }
             if !isRest, pos.phase == .segment, let next = pos.next {
                 (Text("Next: \(next.name)") + Text(weights[next.exerciseNumber].map { " · " + DumbbellWeight.text($0) } ?? "")
@@ -267,6 +276,7 @@ struct WeightChip: View {
     var body: some View {
         Text(DumbbellWeight.text(kg))
             .font(.system(size: 17, weight: .bold)).monospacedDigit()
+            .lineLimit(1).fixedSize()
             .foregroundStyle(Theme.background)
             .padding(.horizontal, 8).padding(.vertical, 4)
             .background(Theme.work, in: RoundedRectangle(cornerRadius: 8))
