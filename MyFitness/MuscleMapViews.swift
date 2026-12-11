@@ -42,6 +42,19 @@ final class MuscleMapData {
         return t
     }
 
+    private var bodies: [BodySex: Body3DMesh?] = [:]
+
+    /// The 3D body of a sex once it has loaded (nil before, or if its file is missing or broken).
+    func loadedBody3D(_ sex: BodySex) -> Body3DMesh?? { bodies[sex] }
+
+    /// Reads the 3D body of a sex off the main thread, once.
+    func body3D(_ sex: BodySex) async -> Body3DMesh? {
+        if let cached = bodies[sex] { return cached }
+        let mesh = await Task.detached(priority: .userInitiated) { try? Body3DMesh.bundled(sex) }.value
+        bodies[sex] = mesh
+        return mesh
+    }
+
     /// The body drawn: shaped by today's BMI and waist when Body has a height and a recent weight.
     func shape(_ body: BodyLog) -> BodyShape {
         BodyShape.on(.now, entries: body.all, heightCm: body.heightCm) ?? .reference
@@ -51,6 +64,7 @@ final class MuscleMapData {
 /// Which body the map draws, until Settings and Apple Health pick it (later step).
 enum MuscleMapSettings {
     static let sexKey = "muscleMap.sex"
+    static let view3DKey = "muscleMap.3D"
 }
 
 /// Front and back side by side.
@@ -78,6 +92,28 @@ struct BodyPair: View {
 }
 
 /// "Not yet ⋯ Less ● ● ● ● More"
+/// The 3D body's key: lime where a muscle worked, warm at its edge.
+struct Muscle3DLegend: View {
+    var body: some View {
+        HStack(spacing: 14) {
+            key(MuscleMapColors.fill(level: 4), "Worked")
+            key(Color(red: 0xC0 / 255, green: 0x7A / 255, blue: 0x2E / 255), "Edge of the muscle")
+        }
+        .font(.caption)
+        .foregroundStyle(Theme.muted)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Colours: lime is a worked muscle, brighter is more; its edge is amber")
+    }
+
+    private func key(_ colour: Color, _ title: String) -> some View {
+        HStack(spacing: 6) {
+            Circle().fill(colour).frame(width: 10, height: 10)
+            Text(title)
+        }
+    }
+}
+
 struct MuscleLegend: View {
     var body: some View {
         HStack(spacing: 14) {
@@ -225,9 +261,16 @@ struct MuscleMapScreen: View {
     @AppStorage(MuscleMapSettings.sexKey) private var sex: BodySex = .male
     @State private var period: MuscleReport.Period = .thisWeek
     @State private var mode: Mode = .volume
+    @AppStorage(MuscleMapSettings.view3DKey) private var show3D = false
+    @State private var picked: MuscleID?
+    @State private var side: MuscleBody3DView.Side?
+    @State private var sideRequest = 0
+    /// Bumped when a 3D body finishes loading, so the screen redraws with it.
+    @State private var loads = 0
     private let data = MuscleMapData.shared
 
     var body: some View {
+        let _ = loads
         List {
             if let art = data.art, let report = data.report(log.records, period: period) {
                 let rows = report.rows
@@ -237,13 +280,35 @@ struct MuscleMapScreen: View {
                         ForEach(MuscleReport.Period.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
-                    Picker("Show", selection: $mode) {
-                        ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
+                    HStack(spacing: 8) {
+                        Picker("Show", selection: $mode) {
+                            ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        Picker("View", selection: $show3D) {
+                            Text("2D").tag(false)
+                            Text("3D").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 96)
                     }
-                    .pickerStyle(.segmented)
-                    BodyPair(art: art, levels: shown(report), sex: sex, shape: data.shape(bodyLog), height: 260)
-                        .padding(.vertical, 6)
-                    MuscleLegend()
+                    if show3D, case let .some(.some(mesh)) = data.loadedBody3D(sex) {
+                        body3D(mesh, report: report)
+                    } else if show3D, data.loadedBody3D(sex) == nil {
+                        ProgressView().frame(maxWidth: .infinity).frame(height: 470)
+                            .task(id: sex) { _ = await data.body3D(sex); loads += 1 }
+                    } else {
+                        if show3D {
+                            Text("The 3D body couldn't load, so here it is in 2D.").font(.footnote).foregroundStyle(Theme.muted)
+                        }
+                        BodyPair(art: art, levels: shown(report), sex: sex, shape: data.shape(bodyLog), height: 260)
+                            .padding(.vertical, 6)
+                    }
+                    if show3D, case .some(.some) = data.loadedBody3D(sex) {
+                        Muscle3DLegend()
+                    } else {
+                        MuscleLegend()
+                    }
                 } footer: {
                     if let line = shapeLine { Text(line) }
                 }
@@ -295,6 +360,32 @@ struct MuscleMapScreen: View {
         }
         .navigationTitle("Muscles")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder
+    private func body3D(_ mesh: Body3DMesh, report: MuscleReport) -> some View {
+        MuscleBody3DView(mesh: mesh, shape: data.shape(bodyLog), levels: shown(report), selected: picked,
+                         side: side, sideRequest: sideRequest, onPick: { picked = $0 }, onDrag: { side = nil })
+            .id(sex) // the view keeps the mesh it was made with, so a new sex makes a new view
+            .frame(height: 470)
+            .listRowInsets(EdgeInsets())
+        HStack(spacing: 8) {
+            ForEach(MuscleBody3DView.Side.allCases) { s in
+                Button(s.rawValue) {
+                    side = s
+                    sideRequest += 1
+                }
+                .buttonStyle(.bordered)
+                .tint(side == s ? Theme.work : .secondary)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        if let picked {
+            Text(report.line(for: picked)).font(.subheadline)
+        } else {
+            Text("Drag to turn · pinch to zoom · tap a muscle").font(.caption).foregroundStyle(Theme.muted)
+                .frame(maxWidth: .infinity)
+        }
     }
 
     /// "2 min not mapped (Bulgarian Split Squat)", from 30 s; at most three names.

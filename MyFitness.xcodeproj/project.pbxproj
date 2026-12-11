@@ -111,6 +111,11 @@
 			path = MyFitnessLiveActivity;
 			sourceTree = "<group>";
 		};
+		A100000000000000000000D0 /* Body3D */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Body3D;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -158,6 +163,7 @@
 				A10000000000000000000020 /* MyFitness */,
 				A10000000000000000000021 /* MyFitnessWatch */,
 				A10000000000000000000022 /* Shared */,
+				A100000000000000000000D0 /* Body3D */,
 				A10000000000000000000023 /* MyFitnessTests */,
 				A100000000000000000000B4 /* MyFitnessWidget */,
 				A100000000000000000000C4 /* MyFitnessLiveActivity */,
@@ -199,6 +205,7 @@
 			fileSystemSynchronizedGroups = (
 				A10000000000000000000020 /* MyFitness */,
 				A10000000000000000000022 /* Shared */,
+				A100000000000000000000D0 /* Body3D */,
 			);
 			name = MyFitness;
 			productName = MyFitness;
@@ -243,6 +250,7 @@
 			fileSystemSynchronizedGroups = (
 				A10000000000000000000022 /* Shared */,
 				A10000000000000000000023 /* MyFitnessTests */,
+				A100000000000000000000D0 /* Body3D */,
 			);
 			name = MyFitnessTests;
 			productName = MyFitnessTests;

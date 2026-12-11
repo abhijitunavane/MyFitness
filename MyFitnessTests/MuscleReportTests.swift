@@ -73,6 +73,19 @@ struct MuscleReportTests {
         #expect(r.levels[.calves] == 0)
     }
 
+    @Test func tappedMuscleLine() throws {
+        let f = try Fixture()
+        let r = f.report([record(8, [("Squats", 40, 40), ("Squats", 40, 40)])], .thisWeek)
+        let quads = try #require(r.rows.first { $0.muscle == .quads })
+        let minutes = max(1, Int(quads.minutes.rounded()))
+        let sets = Int(quads.sets.rounded())
+        #expect(r.line(for: .quads) == "Quads: \(minutes) min · \(sets) \(sets == 1 ? "set" : "sets")")
+        #expect(sets == 2)
+        #expect(r.line(for: .calves) == "Calves: not trained yet")
+        let one = f.report([record(8, [("Squats", 40, 40)])], .thisWeek)
+        #expect(one.line(for: .quads).hasSuffix("· 1 set"))
+    }
+
     @Test func walksAndOtherWeeksAreLeftOut() throws {
         let f = try Fixture()
         let r = f.report([record(6, [("Squats", 40, 40)]), record(8, [], video: nil, kind: .walk)], .thisWeek)

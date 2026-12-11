@@ -876,6 +876,25 @@ Sizes: S ≈ a day, M ≈ 2–4 days, L ≈ a week+, XL ≈ 2 weeks+ (evenings, 
 
 ### Phase 3: 3D (spike S, then L–XL)
 
+**As built (11 Dec 2026), where it differs from the plan below:**
+- **SceneKit, not RealityKit.** The body is coloured per vertex (each vertex stores its muscle and
+  how deep inside it), which SceneKit takes as a plain geometry source; RealityKit has no simple
+  per-vertex colour. A small surface shader adds the lime glow.
+- **Our own binary file, not USDZ** (`Body3D/Body3D-<sex>.bin`, format in
+  `tools/muscle-3d/pack_body.py`): positions, the top two muscles per vertex with their strengths
+  (so edges blend instead of switching), 16-bit indices and the `lean`, `heavy`, `belly` deltas.
+  Built in Blender with MPFB 2 by `tools/muscle-3d/export_all.py`. ~2.4 MB per sex.
+- **107k triangles, not ≤ 60k.** It renders smoothly on the simulator; to be checked on the
+  owner's iPhone. Decimate later if it isn't.
+- **Morphs on the CPU** (`Body3DMesh.positions(for:)`), not blend-shape components: the same
+  weights as the 2D warp, applied once per shape change.
+- **Picking** by hit-test triangle → the muscle with the most strength on its three vertices.
+- **Legend:** Worked (lime) and Edge of the muscle (amber). Helpers (blue) wait until the report
+  marks them.
+- **Acknowledgements:** none yet. MakeHuman's assets are CC0, so no credit is required; add one when
+  an Acknowledgements screen exists.
+- The turntable share video and the 3D before → now stay with the share step (step 5).
+
 - **Spike (2 days, a throwaway branch):**
   - The Blender pipeline from section 3.2 gives a MakeHuman body with 15 muscle regions and the
     `lean`, `heavy` and `belly` shape keys, as one USDZ.

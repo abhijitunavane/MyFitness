@@ -82,6 +82,15 @@ struct MuscleReport {
         }
         .map(\.element)
     }
+
+    /// The line under the 3D body for a tapped muscle: "Quads: 24 min · 3 sets", "Calves: not trained yet".
+    func line(for muscle: MuscleID) -> String {
+        guard let row = rows.first(where: { $0.muscle == muscle }) else { return "\(muscle.title): not trained yet" }
+        let minutes = max(1, Int(row.minutes.rounded()))
+        let sets = Int(row.sets.rounded())
+        guard sets > 0 else { return "\(muscle.title): \(minutes) min" }
+        return "\(muscle.title): \(minutes) min · \(sets) \(sets == 1 ? "set" : "sets")"
+    }
 }
 
 /// "Today's muscles" on a workout's summary: what this workout worked, and how the week stands.
