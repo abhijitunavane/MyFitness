@@ -7,11 +7,10 @@ struct MuscleExerciseDone: Hashable {
     var seconds: TimeInterval
     var plannedSeconds: TimeInterval?
 
-    /// The same rule as `WorkoutTimeline.exercisesDone`: under half the planned length is a skip.
+    /// The half-length rule (`ExerciseResult.isDone`); an estimate, without a planned length, counts.
     var counts: Bool {
-        guard seconds > 0 else { return false }
-        guard let plannedSeconds else { return true }
-        return seconds >= plannedSeconds / 2
+        guard let plannedSeconds else { return seconds > 0 }     // an estimate
+        return ExerciseResult.isDone(seconds: seconds, planned: plannedSeconds)
     }
 }
 
@@ -79,6 +78,8 @@ struct MuscleVolume: Equatable {
     var stretched: Set<MuscleID> = []
     /// Time spent on exercises whose muscles aren't known.
     var unmappedSeconds: TimeInterval = 0
+    /// Their names, once each, in the order first met.
+    var unmappedNames: [String] = []
     var estimated = false
 
     /// Cardio moves count at half: light, fast, mostly the heart.
@@ -99,6 +100,7 @@ struct MuscleVolume: Equatable {
                 let r = resolver.resolve(e.name)
                 guard let muscles = r.muscles else {
                     unmappedSeconds += e.seconds
+                    if !unmappedNames.contains(e.name) { unmappedNames.append(e.name) }
                     continue
                 }
                 if muscles.kind == .stretch {
@@ -153,16 +155,17 @@ struct MuscleLevels: Equatable {
     /// median, so a muscle the plan barely trains doesn't turn full lime after one set.
     func full(for id: MuscleID) -> Double { max(reference.load[id] ?? 0, floor) }
 
-    func level(for id: MuscleID, load: Double?) -> Int {
+    /// `weeks`: how many plan weeks the load is judged against (4 for four weeks, 0.2 for one workout).
+    func level(for id: MuscleID, load: Double?, weeks: Double = 1) -> Int {
         guard let load, load > 0 else { return 0 }
-        let ratio = load / full(for: id)
+        let ratio = load / (full(for: id) * weeks)
         if ratio >= 1 - 1e-9 { return 4 }
         if ratio >= 0.5 { return 3 }
         if ratio >= 0.25 { return 2 }
         return 1
     }
 
-    func levels(of volume: MuscleVolume) -> [MuscleID: Int] {
-        Dictionary(uniqueKeysWithValues: MuscleID.allCases.map { ($0, level(for: $0, load: volume.load[$0])) })
+    func levels(of volume: MuscleVolume, weeks: Double = 1) -> [MuscleID: Int] {
+        Dictionary(uniqueKeysWithValues: MuscleID.allCases.map { ($0, level(for: $0, load: volume.load[$0], weeks: weeks)) })
     }
 }

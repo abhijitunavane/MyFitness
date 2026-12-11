@@ -37,6 +37,13 @@ struct ExerciseResult: Codable, Hashable {
         return r
     }
 
+    /// The half-length rule, the one place it lives: done when at least half the planned length was
+    /// done. An unknown length is never done.
+    static func isDone(seconds: TimeInterval, planned: TimeInterval?) -> Bool {
+        guard let planned, planned > 0 else { return false }
+        return seconds >= planned / 2
+    }
+
     /// Each recorded exercise with its seconds and planned length, in exercise order. The time is capped
     /// at the planned length: a clock that ran on while the phone was locked doesn't make 10 minutes of squats.
     static func timed(_ segments: [RecordedSegment], timeline: WorkoutTimeline) -> [ExerciseResult] {
@@ -129,7 +136,7 @@ enum ExerciseWeights {
     static func toSave(_ list: [ExerciseResult], done: [ExerciseResult]?) -> [ExerciseResult] {
         guard let done, !done.isEmpty else { return list }
         let numbers = Set(done.filter { e in
-            e.averageHeartRate != nil || (e.seconds ?? 0) >= (e.plannedSeconds ?? .infinity) / 2
+            e.averageHeartRate != nil || ExerciseResult.isDone(seconds: e.seconds ?? 0, planned: e.plannedSeconds)
         }.map(\.exerciseNumber))
         return list.filter { numbers.contains($0.exerciseNumber) }
     }

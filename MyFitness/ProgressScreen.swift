@@ -15,6 +15,7 @@ struct ProgressScreen: View {
         NavigationStack {
             List {
                 Section { totals }
+                Section { MuscleWeekCard() }
                 let year = Insights.yearGrid(log.records, today: .now)
                 Section {
                     YearHeatmap(weeks: year) { heatDay = $0 }

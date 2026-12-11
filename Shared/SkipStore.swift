@@ -20,6 +20,11 @@ final class SkipStore: ObservableObject {
         return stored
     }
 
+    /// The same list without remembering it: safe to call while SwiftUI draws a view.
+    func peek(_ videoID: String) -> Set<Int> {
+        cache[videoID] ?? Set(defaults.array(forKey: Self.key(videoID)) as? [Int] ?? [])
+    }
+
     func add(_ exercise: Int, videoID: String) { update(videoID) { $0.insert(exercise) } }
     func restore(_ exercise: Int, videoID: String) { update(videoID) { $0.remove(exercise) } }
     func clear(_ videoID: String) { update(videoID) { $0.removeAll() } }

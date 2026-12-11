@@ -38,6 +38,7 @@ struct WorkoutSummaryView: View {
             } footer: {
                 if record.activeEnergy == nil { Text("Calories and heart rate come from the watch.") }
             }
+            TodaysMusclesSection(record: record)
             let records = Insights.newRecords(for: withChosenWeight(record), history: log.records)
             if !records.isEmpty {
                 Section {

@@ -210,11 +210,8 @@ enum DumbbellWeight {
 extension WorkoutTimeline {
     /// Exercises done for at least half their length (pieces of one exercise add up), each once.
     func exercisesDone(_ segments: [RecordedSegment]) -> Int {
-        var seconds: [Int: TimeInterval] = [:]
-        for s in segments { seconds[s.exerciseNumber, default: 0] += s.end.timeIntervalSince(s.start) }
-        let lengths = Dictionary(self.segments.filter { $0.kind == .work }.map { ($0.exerciseNumber, $0.duration) },
-                                 uniquingKeysWith: { a, _ in a })
-        return seconds.filter { n, done in done >= (lengths[n] ?? .infinity) / 2 }.count
+        ExerciseResult.timed(segments, timeline: self)
+            .filter { ExerciseResult.isDone(seconds: $0.seconds ?? 0, planned: $0.plannedSeconds) }.count
     }
 }
 
