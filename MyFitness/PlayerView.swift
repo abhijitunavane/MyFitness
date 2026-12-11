@@ -175,6 +175,9 @@ struct PlayerView: View {
         }
     }
 
+    /// Tall enough to keep two lines for the exercise name (every iPhone but the SE-sized ones).
+    private static let roomyScreen = UIScreen.main.bounds.height >= 800
+
     private func current(_ pos: TimelinePosition) -> some View {
         let isRest = pos.segment?.kind == .rest || pos.phase == .intro
         let color = isRest ? Theme.rest : Theme.work
@@ -194,26 +197,24 @@ struct PlayerView: View {
                     .monospacedDigit().foregroundStyle(Theme.muted)
             }
             .font(.system(size: 14, weight: .semibold))
+            // Each on its own row, so nothing of any length shares a row with the countdown: the
+            // countdown and the weight (both a fixed size) on top, the name below at full width.
             HStack(alignment: .center, spacing: 12) {
-                // The name takes what the countdown leaves; the chip sits under it, so neither
-                // squeezes the countdown onto two lines.
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(name).font(.system(size: 26, weight: .bold)).lineLimit(2).minimumScaleFactor(0.7)
-                    // The dumbbells for this exercise, or in a rest for the next one. A dumbbell
-                    // workout keeps the chip's room for a move without weights, so nothing below jumps.
-                    if let kg = (isRest ? pos.next : pos.segment).flatMap({ weights[$0.exerciseNumber] }) {
-                        WeightChip(kg: kg)
-                    } else if timeline.usesDumbbells {
-                        WeightChip(kg: 0).hidden().accessibilityHidden(true)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
                 Text(pos.remaining.clockString)
                     .font(.system(size: 64, weight: .bold, design: .rounded)).monospacedDigit()
                     .foregroundStyle(color)
                     .lineLimit(1).fixedSize()
-                    .layoutPriority(1)
+                Spacer(minLength: 0)
+                // The dumbbells for this exercise, or in a rest for the next one.
+                if let kg = (isRest ? pos.next : pos.segment).flatMap({ weights[$0.exerciseNumber] }) {
+                    WeightChip(kg: kg, large: true)
+                }
             }
+            // Two lines' room on a tall screen, so a long name doesn't move what's below; a small
+            // one (iPhone SE) can't spare the height, so there a short name takes one line.
+            Text(name).font(.system(size: 26, weight: .bold))
+                .lineLimit(2, reservesSpace: Self.roomyScreen).minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity, alignment: .leading)
             if !isRest, pos.phase == .segment, let next = pos.next {
                 (Text("Next: \(next.name)") + Text(weights[next.exerciseNumber].map { " · " + DumbbellWeight.text($0) } ?? "")
                     .foregroundColor(.white))
@@ -273,13 +274,15 @@ struct PlayerView: View {
 /// "6 kg" on lime: the dumbbells for an exercise.
 struct WeightChip: View {
     let kg: Double
+    /// Beside the player's countdown.
+    var large = false
     var body: some View {
         Text(DumbbellWeight.text(kg))
-            .font(.system(size: 17, weight: .bold)).monospacedDigit()
+            .font(.system(size: large ? 22 : 17, weight: .bold)).monospacedDigit()
             .lineLimit(1).fixedSize()
             .foregroundStyle(Theme.background)
-            .padding(.horizontal, 8).padding(.vertical, 4)
-            .background(Theme.work, in: RoundedRectangle(cornerRadius: 8))
+            .padding(.horizontal, large ? 10 : 8).padding(.vertical, large ? 5 : 4)
+            .background(Theme.work, in: RoundedRectangle(cornerRadius: large ? 10 : 8))
             .accessibilityLabel("Dumbbells \(DumbbellWeight.text(kg))")
     }
 }
